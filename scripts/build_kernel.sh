@@ -21,6 +21,21 @@ ROOTFS_SRC="${ROOTFS_SRC:-${OUT_DIR}/rootfs}"
 ARCH=arm64
 CROSS_COMPILE="${CROSS_COMPILE:-aarch64-linux-gnu-}"
 
+# run_make <args...> : lance make, et si echec, emet le motif d'erreur en
+# annotations GitHub (::error::) car les logs de run ne sont pas recuperables ici
+MAKE_LOG="${OUT_DIR}/make.log"
+run_make() {
+    echo "[kernel] make $*"
+    if ! make ARCH=${ARCH} CROSS_COMPILE="${CROSS_COMPILE}" "$@" >"${MAKE_LOG}" 2>&1; then
+        echo "::error::make $* a echoue - erreurs du log :"
+        grep -aE "(Error|error:|fatal:|No rule to make target|Makefile:[0-9]+)" "${MAKE_LOG}" | head -n 8 \
+            | tr -d '\r' | cut -c1-300 | sed 's/^/::error::/'
+        echo "::error::--- 20 dernieres lignes ---"
+        tail -n 20 "${MAKE_LOG}" | tr -d '\r' | cut -c1-300 | sed 's/^/::error::/'
+        exit 1
+    fi
+}
+
 echo "[kernel] depots/out"
 mkdir -p "${OUT_DIR}"
 
@@ -72,7 +87,7 @@ mkdir -p "${KERNEL_DIR}/rootfs-luminara/dev"
 # ------------------------------------------------------------
 cd "${KERNEL_DIR}"
 echo "[kernel] caiman_defconfig + fragment Luminara"
-make ARCH=${ARCH} CROSS_COMPILE="${CROSS_COMPILE}" caiman_defconfig
+run_make caiman_defconfig
 ./scripts/config --file .config \
     -d RUST \
     -d ANDROID_BINDER_IPC_RUST \
@@ -84,7 +99,7 @@ make ARCH=${ARCH} CROSS_COMPILE="${CROSS_COMPILE}" caiman_defconfig
     --set-str INITRAMFS_SOURCE "rootfs-luminara" \
     --set-str LOCALVERSION "" \
     -d LOCALVERSION_AUTO
-make ARCH=${ARCH} CROSS_COMPILE="${CROSS_COMPILE}" olddefconfig
+run_make olddefconfig
 
 # verifs rapides de la config effective
 for opt in CONFIG_INITRAMFS_SOURCE CONFIG_INITRAMFS_FORCE CONFIG_VT CONFIG_FRAMEBUFFER_CONSOLE; do
@@ -95,8 +110,8 @@ done
 # 4. build : Image (non compresse : le bootloader Pixel l'accepte
 #    tel quel, format header arm64 'Image') + dtbs
 # ------------------------------------------------------------
-echo "[kernel] make Image dtbs (-j$(nproc))"
-make ARCH=${ARCH} CROSS_COMPILE="${CROSS_COMPILE}" -j"$(nproc)" Image dtbs
+echo "[kernel] build Image + dtbs"
+run_make -j"$(nproc)" Image dtbs
 
 # ------------------------------------------------------------
 # 5. copies finales
