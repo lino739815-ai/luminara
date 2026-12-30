@@ -21,17 +21,31 @@ ROOTFS_SRC="${ROOTFS_SRC:-${OUT_DIR}/rootfs}"
 ARCH=arm64
 CROSS_COMPILE="${CROSS_COMPILE:-aarch64-linux-gnu-}"
 
-# run_make <args...> : lance make, et si echec, emet le motif d'erreur en
-# annotations GitHub (::error::) car les logs de run ne sont pas recuperables ici
+# run_make <args...> : lance make, et si echec, ecrit le log complet dans le
+# resume du step ($GITHUB_STEP_SUMMARY, lisible via l'API check-runs) + annotations
 MAKE_LOG="${OUT_DIR}/make.log"
 run_make() {
     echo "[kernel] make $*"
     if ! make ARCH=${ARCH} CROSS_COMPILE="${CROSS_COMPILE}" "$@" >"${MAKE_LOG}" 2>&1; then
-        echo "::error::make $* a echoue - erreurs du log :"
-        grep -aE "(Error|error:|fatal:|No rule to make target|Makefile:[0-9]+)" "${MAKE_LOG}" | head -n 8 \
-            | tr -d '\r' | cut -c1-300 | sed 's/^/::error::/'
-        echo "::error::--- 20 dernieres lignes ---"
-        tail -n 20 "${MAKE_LOG}" | tr -d '\r' | cut -c1-300 | sed 's/^/::error::/'
+        echo "::error::make $* a echoue (voir le SUMMARY du step pour le log complet)"
+        if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            {
+                echo "### make $* - echec"
+                echo ""
+                echo "Log complet (fin) :"
+                echo ""
+                echo '```'
+                tail -n 80 "${MAKE_LOG}"
+                echo '```'
+                echo ""
+                echo "Lignes d'erreur :"
+                echo ""
+                echo '```'
+                grep -aEn "([Ee]rror|fatal|No (such|rule)|cannot|not found|missing|[Aa]bort|[Ww]arning)" "${MAKE_LOG}" | tail -n 40 || true
+                echo '```'
+            } >> "${GITHUB_STEP_SUMMARY}"
+        fi
+        grep -aE "(error|Error|fatal)" "${MAKE_LOG}" | tail -n 4 | tr -d '\r' | cut -c1-240 | sed 's/^/::error::/'
         exit 1
     fi
 }
