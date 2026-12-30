@@ -46,8 +46,23 @@ if [ ! -d "${ROOTFS_SRC}/bin" ]; then
     bash "${REPO_ROOT}/scripts/build_rootfs.sh"
 fi
 echo "[kernel] embarque le rootfs dans ${KERNEL_DIR}/rootfs-luminara"
+# tar-pipe au lieu de cp -a : les noeuds /dev (root-owned via sudo) ne
+# peuvent pas etre copies par un utilisateur ; on les recree ci-dessous.
 rm -rf "${KERNEL_DIR}/rootfs-luminara"
-cp -a "${ROOTFS_SRC}" "${KERNEL_DIR}/rootfs-luminara"
+mkdir -p "${KERNEL_DIR}/rootfs-luminara"
+tar -C "${ROOTFS_SRC}" --exclude='./dev/console' --exclude='./dev/null' -cf - . \
+  | tar -C "${KERNEL_DIR}/rootfs-luminara" -xf -
+create_node() {
+    # $1=chemin $2=type $3=majeur $4=mineur $5=mode
+    if [ "$(id -u)" = "0" ]; then
+        mknod -m "$5" "$1" "$2" "$3" "$4" 2>/dev/null || true
+    elif command -v sudo >/dev/null 2>&1; then
+        sudo mknod -m "$5" "$1" "$2" "$3" "$4" 2>/dev/null || true
+    fi
+}
+mkdir -p "${KERNEL_DIR}/rootfs-luminara/dev"
+[ -c "${KERNEL_DIR}/rootfs-luminara/dev/console" ] || create_node "${KERNEL_DIR}/rootfs-luminara/dev/console" c 5 1 600
+[ -c "${KERNEL_DIR}/rootfs-luminara/dev/null" ]    || create_node "${KERNEL_DIR}/rootfs-luminara/dev/null" c 1 3 666
 
 # ------------------------------------------------------------
 # 3. defconfig + fragment Luminara
