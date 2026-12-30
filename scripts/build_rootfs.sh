@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# ============================================================
+# scripts/build_rootfs.sh - assemble le rootfs Luminara
+# Alpine minirootfs (aarch64) + rootfs-overlay/
+# Resultat : out/rootfs  (sera embarque dans le kernel)
+# ============================================================
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+OUT_DIR="${REPO_ROOT}/out"
+ROOTFS_OUT="${OUT_DIR}/rootfs"
+ALPINE_MIRROR="${ALPINE_MIRROR:-https://dl-cdn.alpinelinux.org/alpine}"
+
+echo "[rootfs] preparation du dossier de sortie"
+mkdir -p "${OUT_DIR}"
+
+rm -rf "${ROOTFS_OUT}"
+mkdir -p "${ROOTFS_OUT}"
+
+# ------------------------------------------------------------
+# 1. telecharger Alpine minirootfs aarch64 (version stable courante)
+# ------------------------------------------------------------
+TARBALL=""
+ARCHIVE=""
+
+dl() {
+    local url="$1" dest="$2"
+    echo "[rootfs] telechargement : ${url}"
+    if command -v curl >/dev/null 2>&1; then
+        curl -fsSL --retry 3 -o "${dest}" "${url}"
+    else
+        wget -q -O "${dest}" "${url}"
+    fi
+}
+
+# nom du tarball depuis latest-releases.yaml (les noms embarquent la version)
+release_list="$("${ALPINE_MIRROR}/latest-stable/releases/aarch64/latest-releases.yaml" \
+    && cat /dev/stdin || true)"
+if command -v curl >/dev/null 2>&1; then
+    release_list="$(curl -fsSL --retry 3 "${ALPINE_MIRROR}/latest-stable/releases/aarch64/latest-releases.yaml" 2>/dev/null || true)"
+else
+    release_list="$(wget -qO- "${ALPINE_MIRROR}/latest-stable/releases/aarch64/latest-releases.yaml" 2>/dev/null || true)"
+fi
+
+TARBALL="$(printf '%s' "${release_list}" | grep -oE 'alpine-minirootfs-[0-9]+\.[0-9]+\.[0-9]+_aarch64\.tar\.gz' | head -n1 || true)"
+
+if [ -n "${TARBALL}" ]; then
+    dl "${ALPINE_MIRROR}/latest-stable/releases/aarch64/${TARBALL}" "${OUT_DIR}/${TARBALL}"
+    ARCHIVE="${OUT_DIR}/${TARBALL}"
+else
+    # repli : version epinglee
+    TARBALL="alpine-minirootfs-3.21.0_aarch64.tar.gz"
+    echo "[rootfs] [!] latest-stable introuvable, repli sur ${TARBALL}"
+    dl "${ALPINE_MIRROR}/v3.21/releases/aarch64/${TARBALL}" "${OUT_DIR}/${TARBALL}"
+    ARCHIVE="${OUT_DIR}/${TARBALL}"
+fi
+
+# ------------------------------------------------------------
+# 2. extraire
+# ------------------------------------------------------------
+echo "[rootfs] extraction de ${TARBALL}"
+tar -xzf "${ARCHIVE}" -C "${ROOTFS_OUT}"
+
+# ------------------------------------------------------------
+# 3. appliquer l'overlay Luminara
+# ------------------------------------------------------------
+echo "[rootfs] application de rootfs-overlay/"
+cp -a "${REPO_ROOT}/rootfs-overlay/." "${ROOTFS_OUT}/"
+
+# nettoyage : pas de doc dans l'initramfs, pas de passwd/login inutiles
+rm -f "${ROOTFS_OUT}/README.md" "${ROOTFS_OUT}/.gos" 2>/dev/null || true
+rm -rf "${ROOTFS_OUT}/etc/init.d" "${ROOTFS_OUT}/etc/runlevels" 2>/dev/null || true
+
+# droits d'execution des scripts Luminara
+chmod 755 "${ROOTFS_OUT}/init" "${ROOTFS_OUT}/etc/rc.luminara"
+
+# /dev minimal garanti (kernel ouvre /dev/console pour PID1)
+mkdir -p "${ROOTFS_OUT}/dev" "${ROOTFS_OUT}/proc" "${ROOTFS_OUT}/sys" "${ROOTFS_OUT}/run" "${ROOTFS_OUT}/tmp"
+[ -c "${ROOTFS_OUT}/dev/console" ] || mknod -m 600 "${ROOTFS_OUT}/dev/console" c 5 1
+[ -c "${ROOTFS_OUT}/dev/null" ]    || mknod -m 666 "${ROOTFS_OUT}/dev/null" c 1 3
+
+# ------------------------------------------------------------
+# 4. verifications
+# ------------------------------------------------------------
+[ -x "${ROOTFS_OUT}/bin/sh" ]      || { echo "[rootfs] [ERREUR] /bin/sh absent" >&2; exit 1; }
+[ -x "${ROOTFS_OUT}/sbin/init" ]   || { echo "[rootfs] [ERREUR] /sbin/init absent" >&2; exit 1; }
+[ -f "${ROOTFS_OUT}/etc/inittab" ] || { echo "[rootfs] [ERREUR] /etc/inittab absent" >&2; exit 1; }
+/usr/sbin/telnetd --help >/dev/null 2>&1 \
+  || "${ROOTFS_OUT}/usr/sbin/telnetd" --help >/dev/null 2>&1 \
+  || echo "[rootfs] [i] telnetd non verifiable ici (verifie au boot)"
+
+echo "[rootfs] OK : ${ROOTFS_OUT} ($(du -sh "${ROOTFS_OUT}" | cut -f1))"

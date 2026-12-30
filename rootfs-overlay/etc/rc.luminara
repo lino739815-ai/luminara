@@ -1,0 +1,63 @@
+#!/bin/sh
+# ============================================================
+# /etc/rc.luminara - sysinit de Luminara (Pixel 9 Pro "caiman")
+# Montages de base + reseau USB (gadget NCM) + telnetd
+# ============================================================
+
+# --- filesystems de base -------------------------------------
+mount -t proc proc /proc 2>/dev/null
+mount -t sysfs sysfs /sys 2>/dev/null
+mount -t devtmpfs devtmpfs /dev 2>/dev/null
+mkdir -p /dev/pts /dev/shm /run /tmp /var/log
+mount -t devpts devpts /dev/pts 2>/dev/null
+mount -t tmpfs tmpfs /run 2>/dev/null
+mount -t tmpfs tmpfs /tmp 2>/dev/null
+mount -t configfs configfs /sys/kernel/config 2>/dev/null
+
+hostname luminara 2>/dev/null
+echo luminara > /proc/sys/kernel/hostname 2>/dev/null
+
+# --- console claire ------------------------------------------
+clear 2>/dev/null
+echo ""
+echo "  ==============================================="
+echo "   LUMINARA - Linux sur Pixel 9 Pro (caiman)"
+echo "  ==============================================="
+echo "   kernel : $(uname -r)"
+echo ""
+echo "   Shell : ecran (tty1) + serie (ttySAC0, 921600)"
+echo "   USB   : branche un cable, puis PuTTY/Telnet ->  192.168.237.1"
+echo ""
+
+# --- reseau USB (gadget NCM integre au kernel) ---------------
+# Le telephone en mode peripherique fait apparaitre usb0 sur le
+# telephone et une carte "USB Ethernet Gadget" sur le PC.
+# Le PC obtient une IP en DHCP (192.168.237.2).
+IP_USB=192.168.237.1
+
+(
+  i=0
+  while [ $i -lt 30 ]; do
+    if ip link show usb0 >/dev/null 2>&1; then
+      ip addr flush dev usb0 2>/dev/null
+      ip addr add "$IP_USB"/24 dev usb0 2>/dev/null
+      ip link set usb0 up
+      if udhcpd /etc/udhcpd.conf 2>/dev/null; then
+        echo "[luminara] USB reseau pret : $IP_USB (DHCP actif)"
+        echo "[luminara] Shell distant : telnet $IP_USB"
+        exit 0
+      fi
+    fi
+    sleep 2
+    i=$((i + 1))
+  done
+  echo "[luminara] usb0 absent : branche le cable USB pour le shell Telnet."
+) &
+
+# --- telnetd (toujours actif) --------------------------------
+/usr/sbin/telnetd -l /bin/sh 2>/dev/null && \
+  echo "[luminara] telnetd demarre."
+
+echo ""
+echo "[luminara] Pret. Shell : tty1 (ecran) / ttySAC0 (serie) / telnet USB."
+echo ""

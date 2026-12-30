@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# ============================================================
+# scripts/build_kernel.sh - compile le kernel Luminara (caiman)
+# Source : WoodenWillis/Tensor-mainline (branche Sovereign)
+# Defconfig : arch/arm64/configs/caiman_defconfig
+# Produits : out/Image, out/caiman.dtb (+ out/rootfs embarque)
+#
+# Prerequis : make gcc-aarch64-linux-gnu flex bison bc libssl-dev
+#             libelf-dev cpio (Debian/Ubuntu)
+# ============================================================
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+OUT_DIR="${REPO_ROOT}/out"
+KERNEL_DIR="${KERNEL_DIR:-${REPO_ROOT}/kernel}"
+KERNEL_REPO="${KERNEL_REPO:-https://github.com/WoodenWillis/Tensor-mainline.git}"
+KERNEL_BRANCH="${KERNEL_BRANCH:-Sovereign}"
+ROOTFS_SRC="${ROOTFS_SRC:-${OUT_DIR}/rootfs}"
+
+ARCH=arm64
+CROSS_COMPILE="${CROSS_COMPILE:-aarch64-linux-gnu-}"
+
+echo "[kernel] depots/out"
+mkdir -p "${OUT_DIR}"
+
+# ------------------------------------------------------------
+# 1. recuperer / rafraichir le kernel (clone shallow)
+# ------------------------------------------------------------
+if [ ! -f "${KERNEL_DIR}/arch/arm64/configs/caiman_defconfig" ]; then
+    echo "[kernel] clone ${KERNEL_REPO} (branche ${KERNEL_BRANCH}, shallow)"
+    rm -rf "${KERNEL_DIR}"
+    git clone --depth=1 --branch "${KERNEL_BRANCH}" "${KERNEL_REPO}" "${KERNEL_DIR}"
+fi
+
+# liberer de l'espace disque : inutiles pour Image+dtbs
+rm -rf "${KERNEL_DIR}/Documentation" "${KERNEL_DIR}/samples" 2>/dev/null || true
+df -h . 2>/dev/null | tail -1 || true
+
+# ------------------------------------------------------------
+# 2. embarquer le rootfs Luminara dans l'arbre kernel
+#    (CONFIG_INITRAMFS_SOURCE est relatif a la racine du kernel)
+# ------------------------------------------------------------
+if [ ! -d "${ROOTFS_SRC}/bin" ]; then
+    echo "[kernel] [i] out/rootfs absent -> lancement de build_rootfs.sh"
+    bash "${REPO_ROOT}/scripts/build_rootfs.sh"
+fi
+echo "[kernel] embarque le rootfs dans ${KERNEL_DIR}/rootfs-luminara"
+rm -rf "${KERNEL_DIR}/rootfs-luminara"
+cp -a "${ROOTFS_SRC}" "${KERNEL_DIR}/rootfs-luminara"
+
+# ------------------------------------------------------------
+# 3. defconfig + fragment Luminara
+#    - RUST desactive (pas besoin de binder pour un Linux pur)
+#    - VT / framebuffer console assures (shell sur l'ecran)
+#    - initramfs embarque force (ignore les ramdisks Android)
+# ------------------------------------------------------------
+cd "${KERNEL_DIR}"
+echo "[kernel] caiman_defconfig + fragment Luminara"
+make ARCH=${ARCH} CROSS_COMPILE="${CROSS_COMPILE}" caiman_defconfig
+./scripts/config --file .config \
+    -d RUST \
+    -d ANDROID_BINDER_IPC_RUST \
+    -e VT \
+    -e VT_CONSOLE \
+    -e FRAMEBUFFER_CONSOLE \
+    -e FRAMEBUFFER_CONSOLE_DETECT_PRIMARY \
+    -e INITRAMFS_FORCE \
+    --set-str INITRAMFS_SOURCE "rootfs-luminara" \
+    --set-str LOCALVERSION "" \
+    --set-str LOCALVERSION_AUTO ""
+make ARCH=${ARCH} CROSS_COMPILE="${CROSS_COMPILE}" olddefconfig
+
+# verifs rapides de la config effective
+for opt in CONFIG_INITRAMFS_SOURCE CONFIG_INITRAMFS_FORCE CONFIG_VT CONFIG_FRAMEBUFFER_CONSOLE; do
+    grep -q "^${opt}" .config || echo "[kernel] [!] ${opt} absent de .config"
+done
+
+# ------------------------------------------------------------
+# 4. build : Image (non compresse : le bootloader Pixel l'accepte
+#    tel quel, format header arm64 'Image') + dtbs
+# ------------------------------------------------------------
+echo "[kernel] make Image dtbs (-j$(nproc))"
+make ARCH=${ARCH} CROSS_COMPILE="${CROSS_COMPILE}" -j"$(nproc)" Image dtbs
+
+# ------------------------------------------------------------
+# 5. copies finales
+# ------------------------------------------------------------
+cp -f "arch/arm64/boot/Image" "${OUT_DIR}/Image"
+cp -f "arch/arm64/boot/dts/exynos/google/caiman.dtb" "${OUT_DIR}/caiman.dtb"
+
+echo "[kernel] produits :"
+ls -lh "${OUT_DIR}/Image" "${OUT_DIR}/caiman.dtb"
+echo "[kernel] OK"

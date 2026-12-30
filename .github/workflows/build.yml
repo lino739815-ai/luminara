@@ -1,0 +1,88 @@
+name: Build Luminara
+
+# Construit le kernel mainline caiman + le rootfs Alpine + le zip flashable
+# AnyKernel3, et publie une Release GitHub.
+# Declencheur : manuel (Actions -> Run workflow) ou push d'un tag v*
+
+on:
+  workflow_dispatch:
+    inputs:
+      create_release:
+        description: "Creer une Release GitHub avec le zip"
+        type: boolean
+        default: true
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    env:
+      CROSS_COMPILE: aarch64-linux-gnu-
+      ARCH: arm64
+
+    steps:
+      - name: Checkout Luminara
+        uses: actions/checkout@v4
+
+      - name: Outils de build
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-aarch64-linux-gnu flex bison bc libssl-dev libelf-dev \
+            cpio lz4 zip unzip dwarves python3
+
+      - name: Kernel - clone sparse (WoodenWillis/Tensor-mainline @ Sovereign)
+        run: |
+          rm -rf kernel
+          git clone --depth=1 --branch Sovereign --filter=blob:none --sparse \
+            https://github.com/WoodenWillis/Tensor-mainline.git kernel
+          cd kernel
+          git sparse-checkout set --no-cone '/*' '!/Documentation/' '!/samples/' '!/tools/'
+          df -h / | tail -1
+
+      - name: Rootfs (Alpine minirootfs + overlay Luminara)
+        run: bash scripts/build_rootfs.sh
+
+      - name: Kernel (caiman_defconfig + fragment, Image + dtbs)
+        run: |
+          bash scripts/build_kernel.sh
+          df -h / | tail -1
+
+      - name: Zip flashable (AnyKernel3)
+        run: |
+          bash scripts/build_zip.sh
+          cp -f flash_recovery.bat out/
+          echo "ZIP_NAME=$(ls out/luminara-caiman-*.zip | xargs -n1 basename)" >> "$GITHUB_ENV"
+
+      - name: Artefacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: luminara-caiman
+          path: |
+            out/luminara-caiman-*.zip
+            out/Image
+            out/caiman.dtb
+          if-no-files-found: error
+
+      - name: Release GitHub
+        if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') || inputs.create_release == true }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v$(cat VERSION)-$(date +%Y%m%d)"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" out/luminara-caiman-*.zip out/Image out/caiman.dtb out/flash_recovery.bat --clobber
+          else
+            gh release create "$TAG" \
+              out/luminara-caiman-*.zip out/Image out/caiman.dtb out/flash_recovery.bat \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "Luminara $TAG (Pixel 9 Pro - caiman)" \
+              --notes "Build automatique : kernel mainline (Tensor-mainline/Sovereign) + rootfs Alpine + AnyKernel3.
+          **Installation :** 1) flash_recovery.bat (recovery OrangeFox) 2) adb sideload du zip depuis le recovery."
+          fi
