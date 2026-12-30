@@ -27,15 +27,14 @@ dl() {
     local url="$1" dest="$2"
     echo "[rootfs] telechargement : ${url}"
     if command -v curl >/dev/null 2>&1; then
-        curl -fsSL --retry 3 -o "${dest}" "${url}"
+        curl -fsSL --retry 3 -o "${dest}" "${url}" || { echo "[rootfs] [ERREUR] curl a echoue sur ${url}"; return 1; }
     else
-        wget -q -O "${dest}" "${url}"
+        wget -q -O "${dest}" "${url}" || { echo "[rootfs] [ERREUR] wget a echoue sur ${url}"; return 1; }
     fi
 }
 
 # nom du tarball depuis latest-releases.yaml (les noms embarquent la version)
-release_list="$("${ALPINE_MIRROR}/latest-stable/releases/aarch64/latest-releases.yaml" \
-    && cat /dev/stdin || true)"
+# nom du tarball depuis latest-releases.yaml (les noms embarquent la version)
 if command -v curl >/dev/null 2>&1; then
     release_list="$(curl -fsSL --retry 3 "${ALPINE_MIRROR}/latest-stable/releases/aarch64/latest-releases.yaml" 2>/dev/null || true)"
 else
@@ -59,7 +58,9 @@ fi
 # 2. extraire
 # ------------------------------------------------------------
 echo "[rootfs] extraction de ${TARBALL}"
-tar -xzf "${ARCHIVE}" -C "${ROOTFS_OUT}"
+# exclure ./dev : tar ne peut pas faire les mknod en non-root ; on recree
+# les 2 noeuds utiles plus bas (ou pas, devtmpfs suffit au kernel)
+tar -xzf "${ARCHIVE}" --exclude='./dev' -C "${ROOTFS_OUT}"
 
 # ------------------------------------------------------------
 # 3. appliquer l'overlay Luminara
@@ -74,10 +75,17 @@ rm -rf "${ROOTFS_OUT}/etc/init.d" "${ROOTFS_OUT}/etc/runlevels" 2>/dev/null || t
 # droits d'execution des scripts Luminara
 chmod 755 "${ROOTFS_OUT}/init" "${ROOTFS_OUT}/etc/rc.luminara"
 
-# /dev minimal garanti (kernel ouvre /dev/console pour PID1)
+# /dev minimal garanti (kernel ouvre /dev/console pour PID1) ;
+# mknod demande root : on essaie sudo, sinon on saute (devtmpfs prend le relais)
 mkdir -p "${ROOTFS_OUT}/dev" "${ROOTFS_OUT}/proc" "${ROOTFS_OUT}/sys" "${ROOTFS_OUT}/run" "${ROOTFS_OUT}/tmp"
-[ -c "${ROOTFS_OUT}/dev/console" ] || mknod -m 600 "${ROOTFS_OUT}/dev/console" c 5 1
-[ -c "${ROOTFS_OUT}/dev/null" ]    || mknod -m 666 "${ROOTFS_OUT}/dev/null" c 1 3
+create_node() {
+    if [ "$(id -u)" = "0" ]; then mknod "$1" "$2" "$3" "$4" 2>/dev/null
+    elif command -v sudo >/dev/null 2>&1; then sudo mknod "$1" "$2" "$3" "$4" 2>/dev/null || true
+    fi
+}
+[ -c "${ROOTFS_OUT}/dev/console" ] || create_node "${ROOTFS_OUT}/dev/console" c 5 1
+[ -c "${ROOTFS_OUT}/dev/null" ]    || create_node "${ROOTFS_OUT}/dev/null" c 1 3
+if [ -c "${ROOTFS_OUT}/dev/console" ]; then chmod 600 "${ROOTFS_OUT}/dev/console"; chmod 666 "${ROOTFS_OUT}/dev/null"; fi
 
 # ------------------------------------------------------------
 # 4. verifications

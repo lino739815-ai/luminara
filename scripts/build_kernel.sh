@@ -67,7 +67,7 @@ make ARCH=${ARCH} CROSS_COMPILE="${CROSS_COMPILE}" caiman_defconfig
     -e INITRAMFS_FORCE \
     --set-str INITRAMFS_SOURCE "rootfs-luminara" \
     --set-str LOCALVERSION "" \
-    --set-str LOCALVERSION_AUTO ""
+    -d LOCALVERSION_AUTO
 make ARCH=${ARCH} CROSS_COMPILE="${CROSS_COMPILE}" olddefconfig
 
 # verifs rapides de la config effective
