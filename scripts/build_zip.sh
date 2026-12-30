@@ -8,6 +8,7 @@
 # Resultat : out/luminara-caiman-<version>-<date>.zip
 # ============================================================
 set -euo pipefail
+trap 'rc=$?; echo "::error::build_zip.sh ligne ${LINENO} : \"${BASH_COMMAND}\" a echoue (code ${rc})"' ERR
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT_DIR="${REPO_ROOT}/out"

@@ -37,6 +37,9 @@ jobs:
             gcc-aarch64-linux-gnu flex bison bc libssl-dev libelf-dev \
             cpio lz4 zip unzip dwarves python3
 
+      - name: Rootfs (Alpine minirootfs + overlay Luminara)
+        run: bash scripts/build_rootfs.sh
+
       - name: Kernel - clone sparse (WoodenWillis/Tensor-mainline @ Sovereign)
         run: |
           rm -rf kernel
@@ -45,9 +48,6 @@ jobs:
           cd kernel
           git sparse-checkout set --no-cone '/*' '!/Documentation/' '!/samples/' '!/tools/'
           df -h / | tail -1
-
-      - name: Rootfs (Alpine minirootfs + overlay Luminara)
-        run: bash scripts/build_rootfs.sh
 
       - name: Kernel (caiman_defconfig + fragment, Image + dtbs)
         run: |

@@ -3,8 +3,11 @@
 # scripts/build_rootfs.sh - assemble le rootfs Luminara
 # Alpine minirootfs (aarch64) + rootfs-overlay/
 # Resultat : out/rootfs  (sera embarque dans le kernel)
+#
+# Test local possible : ALPINE_TARBALL_LOCAL=/chemin/alpine-minirootfs-x.tar.gz
 # ============================================================
 set -euo pipefail
+trap 'rc=$?; echo "::error::build_rootfs.sh ligne ${LINENO} : \"${BASH_COMMAND}\" a echoue (code ${rc})"' ERR
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT_DIR="${REPO_ROOT}/out"
@@ -23,6 +26,13 @@ mkdir -p "${ROOTFS_OUT}"
 TARBALL=""
 ARCHIVE=""
 
+# chemin local (test sans reseau) prioritaire
+if [ -n "${ALPINE_TARBALL_LOCAL:-}" ]; then
+    echo "[rootfs] [i] tarball local : ${ALPINE_TARBALL_LOCAL}"
+    ARCHIVE="${ALPINE_TARBALL_LOCAL}"
+    TARBALL="$(basename "${ARCHIVE}")"
+fi
+
 dl() {
     local url="$1" dest="$2"
     echo "[rootfs] telechargement : ${url}"
@@ -34,24 +44,25 @@ dl() {
 }
 
 # nom du tarball depuis latest-releases.yaml (les noms embarquent la version)
-# nom du tarball depuis latest-releases.yaml (les noms embarquent la version)
-if command -v curl >/dev/null 2>&1; then
-    release_list="$(curl -fsSL --retry 3 "${ALPINE_MIRROR}/latest-stable/releases/aarch64/latest-releases.yaml" 2>/dev/null || true)"
-else
-    release_list="$(wget -qO- "${ALPINE_MIRROR}/latest-stable/releases/aarch64/latest-releases.yaml" 2>/dev/null || true)"
-fi
+if [ -z "${ARCHIVE}" ]; then
+  if command -v curl >/dev/null 2>&1; then
+      release_list="$(curl -fsSL --retry 3 "${ALPINE_MIRROR}/latest-stable/releases/aarch64/latest-releases.yaml" 2>/dev/null || true)"
+  else
+      release_list="$(wget -qO- "${ALPINE_MIRROR}/latest-stable/releases/aarch64/latest-releases.yaml" 2>/dev/null || true)"
+  fi
 
-TARBALL="$(printf '%s' "${release_list}" | grep -oE 'alpine-minirootfs-[0-9]+\.[0-9]+\.[0-9]+_aarch64\.tar\.gz' | head -n1 || true)"
+  TARBALL="$(printf '%s' "${release_list}" | grep -oE 'alpine-minirootfs-[0-9]+\.[0-9]+\.[0-9]+_aarch64\.tar\.gz' | head -n1 || true)"
 
-if [ -n "${TARBALL}" ]; then
-    dl "${ALPINE_MIRROR}/latest-stable/releases/aarch64/${TARBALL}" "${OUT_DIR}/${TARBALL}"
-    ARCHIVE="${OUT_DIR}/${TARBALL}"
-else
-    # repli : version epinglee
-    TARBALL="alpine-minirootfs-3.21.0_aarch64.tar.gz"
-    echo "[rootfs] [!] latest-stable introuvable, repli sur ${TARBALL}"
-    dl "${ALPINE_MIRROR}/v3.21/releases/aarch64/${TARBALL}" "${OUT_DIR}/${TARBALL}"
-    ARCHIVE="${OUT_DIR}/${TARBALL}"
+  if [ -n "${TARBALL}" ]; then
+      dl "${ALPINE_MIRROR}/latest-stable/releases/aarch64/${TARBALL}" "${OUT_DIR}/${TARBALL}"
+      ARCHIVE="${OUT_DIR}/${TARBALL}"
+  else
+      # repli : version epinglee
+      TARBALL="alpine-minirootfs-3.21.0_aarch64.tar.gz"
+      echo "[rootfs] [i] latest-stable introuvable, repli sur ${TARBALL}"
+      dl "${ALPINE_MIRROR}/v3.21/releases/aarch64/${TARBALL}" "${OUT_DIR}/${TARBALL}"
+      ARCHIVE="${OUT_DIR}/${TARBALL}"
+  fi
 fi
 
 # ------------------------------------------------------------
@@ -79,13 +90,18 @@ chmod 755 "${ROOTFS_OUT}/init" "${ROOTFS_OUT}/etc/rc.luminara"
 # mknod demande root : on essaie sudo, sinon on saute (devtmpfs prend le relais)
 mkdir -p "${ROOTFS_OUT}/dev" "${ROOTFS_OUT}/proc" "${ROOTFS_OUT}/sys" "${ROOTFS_OUT}/run" "${ROOTFS_OUT}/tmp"
 create_node() {
-    if [ "$(id -u)" = "0" ]; then mknod "$1" "$2" "$3" "$4" 2>/dev/null
-    elif command -v sudo >/dev/null 2>&1; then sudo mknod "$1" "$2" "$3" "$4" 2>/dev/null || true
+    # $1=chemin $2=type $3=majeur $4=mineur $5=mode
+    if [ "$(id -u)" = "0" ]; then
+        mknod -m "$5" "$1" "$2" "$3" "$4" 2>/dev/null || true
+    elif command -v sudo >/dev/null 2>&1; then
+        sudo mknod -m "$5" "$1" "$2" "$3" "$4" 2>/dev/null || true
     fi
 }
-[ -c "${ROOTFS_OUT}/dev/console" ] || create_node "${ROOTFS_OUT}/dev/console" c 5 1
-[ -c "${ROOTFS_OUT}/dev/null" ]    || create_node "${ROOTFS_OUT}/dev/null" c 1 3
-if [ -c "${ROOTFS_OUT}/dev/console" ]; then chmod 600 "${ROOTFS_OUT}/dev/console"; chmod 666 "${ROOTFS_OUT}/dev/null"; fi
+[ -c "${ROOTFS_OUT}/dev/console" ] || create_node "${ROOTFS_OUT}/dev/console" c 5 1 600
+[ -c "${ROOTFS_OUT}/dev/null" ]    || create_node "${ROOTFS_OUT}/dev/null" c 1 3 666
+# ajuster les droits seulement si le noeud nous appartient (sinon root l'a fait)
+if [ -c "${ROOTFS_OUT}/dev/console" ] && [ -O "${ROOTFS_OUT}/dev/console" ]; then chmod 600 "${ROOTFS_OUT}/dev/console"; fi
+if [ -c "${ROOTFS_OUT}/dev/null" ] && [ -O "${ROOTFS_OUT}/dev/null" ]; then chmod 666 "${ROOTFS_OUT}/dev/null"; fi
 
 # ------------------------------------------------------------
 # 4. verifications
