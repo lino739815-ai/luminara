@@ -37,9 +37,9 @@ dl() {
     local url="$1" dest="$2"
     echo "[rootfs] telechargement : ${url}"
     if command -v curl >/dev/null 2>&1; then
-        curl -fsSL --retry 3 -o "${dest}" "${url}" || { echo "[rootfs] [ERREUR] curl a echoue sur ${url}"; return 1; }
+        curl -fsSL --retry 3 -o "${dest}" "${url}" || { echo "::error::build_rootfs : curl a echoue sur ${url}"; return 1; }
     else
-        wget -q -O "${dest}" "${url}" || { echo "[rootfs] [ERREUR] wget a echoue sur ${url}"; return 1; }
+        wget -q -O "${dest}" "${url}" || { echo "::error::build_rootfs : wget a echoue sur ${url}"; return 1; }
     fi
 }
 
@@ -51,18 +51,39 @@ if [ -z "${ARCHIVE}" ]; then
       release_list="$(wget -qO- "${ALPINE_MIRROR}/latest-stable/releases/aarch64/latest-releases.yaml" 2>/dev/null || true)"
   fi
 
-  TARBALL="$(printf '%s' "${release_list}" | grep -oE 'alpine-minirootfs-[0-9]+\.[0-9]+\.[0-9]+_aarch64\.tar\.gz' | head -n1 || true)"
+  TARBALL="$(printf '%s' "${release_list}" | grep -oE 'alpine-minirootfs-[0-9]+\.[0-9]+\.[0-9]+[-_]aarch64\.tar\.gz' | head -n1 || true)"
 
   if [ -n "${TARBALL}" ]; then
       dl "${ALPINE_MIRROR}/latest-stable/releases/aarch64/${TARBALL}" "${OUT_DIR}/${TARBALL}"
       ARCHIVE="${OUT_DIR}/${TARBALL}"
   else
-      # repli : version epinglee
-      TARBALL="alpine-minirootfs-3.21.0_aarch64.tar.gz"
+      # repli : version epinglee (convention actuelle : tiret avant l'arch)
+      TARBALL="alpine-minirootfs-3.21.0-aarch64.tar.gz"
       echo "[rootfs] [i] latest-stable introuvable, repli sur ${TARBALL}"
       dl "${ALPINE_MIRROR}/v3.21/releases/aarch64/${TARBALL}" "${OUT_DIR}/${TARBALL}"
       ARCHIVE="${OUT_DIR}/${TARBALL}"
   fi
+
+# verification sha256 officielle (le .sha256 est a cote du tarball)
+if [ -n "${ALPINE_TARBALL_LOCAL:-}" ]; then
+    echo "[rootfs] [i] tarball local : verification sha256 sautee"
+else
+    SHASUM_URL=""
+    case "${ARCHIVE}" in
+        */latest-stable/*) SHASUM_URL="${ALPINE_MIRROR}/latest-stable/releases/aarch64/${TARBALL}.sha256" ;;
+        */v3.21/*)         SHASUM_URL="${ALPINE_MIRROR}/v3.21/releases/aarch64/${TARBALL}.sha256" ;;
+    esac
+    if [ -n "${SHASUM_URL}" ] && command -v curl >/dev/null 2>&1; then
+        EXPECTED="$(curl -fsSL --retry 3 "${SHASUM_URL}" 2>/dev/null | awk '{print $1}' || true)"
+        GOT="$(sha256sum "${ARCHIVE}" | awk '{print $1}')"
+        if [ -n "${EXPECTED}" ] && [ "${EXPECTED}" = "${GOT}" ]; then
+            echo "[rootfs] [OK] sha256 verifie"
+        else
+            echo "::error::build_rootfs : sha256 invalide pour ${TARBALL} (attendu ${EXPECTED:-?}, obtenu ${GOT})"
+            exit 1
+        fi
+    fi
+fi
 fi
 
 # ------------------------------------------------------------
