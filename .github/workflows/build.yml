@@ -49,7 +49,8 @@ jobs:
           cd kernel
           git sparse-checkout set --cone \
             arch block certs crypto drivers fs include init io_uring ipc \
-            kernel lib LICENSES mm net rust samples scripts security sound usr virt Documentation
+            kernel lib LICENSES mm net rust samples scripts security sound usr virt \
+            Documentation tools/include
           echo "== verification du checkout =="
           ls arch/arm64/configs/caiman_defconfig
           ls Kconfig Makefile scripts/kconfig/conf.c scripts/kconfig/lexer.l scripts/kconfig/parser.y
