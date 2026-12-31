@@ -116,9 +116,14 @@ jobs:
             tail -n 150 /tmp/zip-step.log 2>/dev/null || echo "(absent)"
             echo '```'
             echo ""
-            echo "### /tmp/kernel-step.log (fin, 200 lignes)"
+            echo "### /tmp/kernel-step.log — lignes d'erreur"
             echo '```'
-            tail -n 200 /tmp/kernel-step.log 2>/dev/null || echo "(absent)"
+            grep -naE "(error:|Error [0-9]+|undefined reference|undefined symbol|No such file|cannot find|Segmentation)" /tmp/kernel-step.log 2>/dev/null | head -n 40 || echo "(aucune)"
+            echo '```'
+            echo ""
+            echo "### /tmp/kernel-step.log (fin, 120 lignes)"
+            echo '```'
+            tail -n 120 /tmp/kernel-step.log 2>/dev/null || echo "(absent)"
             echo '```'
           } > /tmp/body.md
           gh api repos/${GITHUB_REPOSITORY}/issues \
