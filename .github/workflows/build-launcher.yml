@@ -6,6 +6,8 @@ name: Build Luminara Launcher (Android)
 on:
   workflow_dispatch:
   push:
+    branches:
+      - "**"
     paths:
       - "android-launcher/**"
       - ".github/workflows/build-launcher.yml"

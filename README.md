@@ -69,6 +69,10 @@ scripts/                  build_rootfs.sh / build_kernel.sh / build_zip.sh / bui
 docs/                     INSTALL.md (installation), BUILD.md (compiler)
 ```
 
+## Piste ROM Android — Evolution X + Luminara Launcher
+
+En parallèle du système Linux ci-dessus, un sous-projet ROM Android se prépare : launcher Luminara pour Evolution X Android 16 (Pixel 9 Pro / caiman), compilé en APK par la CI et installable sur la ROM, puis intégré en priv-app dans une ROM compilée sur machine dédiée. Voir `android-launcher/`, `rom/` et `docs/EVOLUTIONX-LUMINARA.md`.
+
 ## Build
 
 CI GitHub (onglet **Actions**) : tout est construit automatiquement et publié en Release — kernel `Image`, `caiman.dtb`, `rootfs.ext4` (système) et le `.zip` flashable. Local : `docs/BUILD.md`.
