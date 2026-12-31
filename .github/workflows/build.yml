@@ -94,9 +94,11 @@ jobs:
             gh release create "$TAG" \
               out/luminara-caiman-*.zip out/Image out/caiman.dtb out/flash_recovery.bat \
               --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
               --title "Luminara $TAG (Pixel 9 Pro - caiman)" \
               --notes "Build automatique : kernel mainline (Tensor-mainline/Sovereign) + rootfs Alpine + AnyKernel3.
-          **Installation :** 1) flash_recovery.bat (recovery OrangeFox) 2) adb sideload du zip depuis le recovery."
+          **Installation :** 1) flash_recovery.bat (recovery OrangeFox) 2) adb sideload du zip depuis le recovery." \
+            || { echo "::error::gh release create a echoue"; exit 1; }
 
       - name: Publication du log (toujours, pour diagnostic)
         if: always()
@@ -129,4 +131,3 @@ jobs:
           gh api repos/${GITHUB_REPOSITORY}/issues \
             -f title="log run ${GITHUB_RUN_ID} (${{ job.status }})" \
             -F body=@/tmp/body.md || echo "::warning::publication du log impossible"
-          fi
