@@ -8,3 +8,9 @@ platform-tools/
 *.tar.gz
 *.lz4
 __pycache__/
+# Android launcher builds
+.gradle/
+android-launcher/.gradle/
+android-launcher/app/build/
+android-launcher/local.properties
+*.keystore

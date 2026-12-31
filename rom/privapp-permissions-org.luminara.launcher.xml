@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Permissions supplementaires pour le Luminara Launcher quand il est
+  installe en priv-app dans une ROM (Evolution X / LineageOS caiman),
+  signe avec la cle platform de la ROM.
+  A placer dans : vendor/luminara/privapp-permissions-org.luminara.launcher.xml
+  (installe dans /system_ext/etc/permissions/)
+-->
+<permissions>
+    <privapp-permissions package="org.luminara.launcher">
+        <!-- eteindre / redemarrer depuis le centre de controle -->
+        <permission name="android.permission.REBOOT" />
+        <!-- ouvrir/fermer le panneau systeme (integration SystemUI future) -->
+        <permission name="android.permission.EXPAND_STATUS_BAR" />
+        <permission name="android.permission.STATUS_BAR" />
+        <!-- luminosite / rotation sans passer par l'ecran de dev settings -->
+        <permission name="android.permission.WRITE_SETTINGS" />
+    </privapp-permissions>
+</permissions>
