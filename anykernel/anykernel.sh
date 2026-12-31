@@ -36,3 +36,23 @@ is_slot_device=1;
 reset_ak;
 split_boot;
 flash_boot;
+
+# --- installation du systeme Luminara : rootfs.ext4 -> userdata ---------
+if [ -f "$AKHOME/rootfs.ext4" ]; then
+  ui_print " ";
+  ui_print "Installation du systeme Luminara OS...";
+  ui_print "(la partition userdata sera effacee et remplacee)";
+  UD="";
+  for c in /dev/block/by-name/userdata /dev/block/bootdevice/by-name/userdata; do
+    [ -e "$c" ] && UD="$c" && break;
+  done;
+  if [ -z "$UD" ]; then
+    abort "Partition userdata introuvable - installation annulee";
+  fi;
+  ui_print "  destination : $UD";
+  dd if="$AKHOME/rootfs.ext4" of="$UD" bs=4194304 conv=fsync;
+  sync;
+  ui_print " ";
+  ui_print "Systeme Luminara installe sur userdata.";
+  ui_print "Au prochain boot : kernel -> initramfs -> switch_root";
+fi

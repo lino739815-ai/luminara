@@ -1,0 +1,55 @@
+#!/bin/sh
+# ============================================================
+# /etc/rc.luminara - sysinit de Luminara OS (Pixel 9 Pro caiman)
+# La racine est deja le rootfs persistant (switch_root par /init).
+# Montages de base, udev, reseau USB, telnetd de secours.
+# ============================================================
+
+# --- filesystems de base -------------------------------------
+mkdir -p /dev/pts /dev/shm /run /run/luminara /tmp /var/log /var/cache
+mount -t devpts devpts /dev/pts 2>/dev/null
+mount -t tmpfs tmpfs /run 2>/dev/null
+mount -t tmpfs tmpfs /tmp 2>/dev/null
+mount -t configfs configfs /sys/kernel/config 2>/dev/null
+
+hostname luminara 2>/dev/null
+echo luminara > /proc/sys/kernel/hostname 2>/dev/null
+
+# --- udev (necessaire a SDL pour le tactile / input) ---------
+if command -v udevd >/dev/null 2>&1; then
+    udevd --daemon 2>/dev/null
+    udevadm trigger --action=add 2>/dev/null
+    udevadm settle --timeout=5 2>/dev/null
+    echo "[luminara] udev demarre (input/drm prets)"
+fi
+
+clear 2>/dev/null
+echo ""
+echo "  ==============================================="
+echo "   LUMINARA OS - Pixel 9 Pro (caiman)"
+echo "  ==============================================="
+echo ""
+
+# --- reseau USB (gadget NCM integre au kernel) ---------------
+IP_USB=192.168.237.1
+(
+  i=0
+  while [ $i -lt 30 ]; do
+    if ip link show usb0 >/dev/null 2>&1; then
+      ip addr flush dev usb0 2>/dev/null
+      ip addr add "$IP_USB"/24 dev usb0 2>/dev/null
+      ip link set usb0 up
+      if udhcpd /etc/udhcpd.conf 2>/dev/null; then
+        echo "[luminara] USB reseau pret : $IP_USB (DHCP actif)"
+        exit 0
+      fi
+    fi
+    sleep 2
+    i=$((i + 1))
+  done
+) &
+
+/usr/sbin/telnetd -l /bin/sh 2>/dev/null && \
+  echo "[luminara] telnetd demarre (secours shell)"
+
+echo "[luminara] lancement de la session graphique (Luminara UI)..."

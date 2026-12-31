@@ -1,4 +1,92 @@
 #!/bin/sh
-# /init - point d'entree de l'initramfs embarque dans le kernel Luminara.
-# Le kernel cherche /init ; on delegue au busybox init d'Alpine.
-exec /sbin/init
+# ============================================================
+# /init - initramfs embarque de Luminara OS (Pixel 9 Pro caiman)
+# Montre userdata (rootfs complet), switch_root dessus.
+# Sinon : mode de secours (shell + telnet USB).
+# ============================================================
+/bin/busybox mkdir -p /proc /sys /dev /tmp /data /run
+/bin/busybox --install -s /bin 2>/dev/null
+/bin/busybox --install -s /sbin 2>/dev/null
+
+mount -t proc proc /proc 2>/dev/null
+mount -t sysfs sysfs /sys 2>/dev/null
+mount -t devtmpfs devtmpfs /dev 2>/dev/null
+mkdir -p /dev/pts
+mount -t devpts devpts /dev/pts 2>/dev/null
+
+echo ""
+echo "  ======================================="
+echo "   LUMINARA OS - amorcage (initramfs)"
+echo "  ======================================="
+
+# ------------------------------------------------------------
+# 1. chercher le rootfs : on tente chaque partition en lecture
+#    seule ; celle qui contient /sbin/init est notre racine.
+#    (pas de udev ici : pas de /dev/disk/by-name fiable)
+# ------------------------------------------------------------
+ROOT=""
+n=0
+while [ $n -lt 15 ] && [ -z "$ROOT" ]; do
+    n=$((n + 1))
+    for p in $(awk '$3 > 0 {print $4}' /proc/partitions 2>/dev/null); do
+        case "$p" in
+            loop*|ram*|zram*|dm-*|md*) continue ;;
+        esac
+        dev="/dev/$p"
+        [ -e "$dev" ] || continue
+        # deja essayee ? (liste des echecs)
+        grep -q " $p " /tmp/.tried 2>/dev/null && continue
+        for fstype in ext4 f2fs; do
+            if mount -t "$fstype" -o ro "$dev" /data 2>/dev/null; then
+                if [ -x /data/sbin/init ] && [ -f /data/etc/luminara-release ]; then
+                    ROOT="$dev"
+                    mount -o remount,rw "$dev" /data 2>/dev/null
+                    break 2
+                fi
+                umount /data 2>/dev/null
+            fi
+        done
+        echo " $p " >> /tmp/.tried
+    done
+    sleep 1
+done
+
+# ------------------------------------------------------------
+# 2. rootfs trouve -> bascule dessus (systeme complet)
+# ------------------------------------------------------------
+if [ -n "$ROOT" ]; then
+    echo " [ok] rootfs Luminara sur $ROOT"
+    echo " [..] demarrage du systeme..."
+    exec switch_root /data /sbin/init
+fi
+
+# ------------------------------------------------------------
+# 3. mode de secours : shell embarque + telnet USB
+# ------------------------------------------------------------
+echo " [!] aucune partition Luminara trouvee - mode secours"
+echo "     (branche le cable USB : telnet 192.168.237.1)"
+hostname luminara
+IP=192.168.237.1
+(
+  i=0
+  while [ $i -lt 20 ]; do
+    if ip link show usb0 >/dev/null 2>&1; then
+      ip addr flush dev usb0 2>/dev/null
+      ip addr add $IP/24 dev usb0 2>/dev/null
+      ip link set usb0 up
+      udhcpd /etc/udhcpd.conf 2>/dev/null && break
+    fi
+    sleep 2
+    i=$((i + 1))
+  done
+) &
+telnetd -l /bin/sh 2>/dev/null
+
+# shells sur ecran + serie
+while true; do
+    sh </dev/tty1 >/dev/tty1 2>&1
+done &
+while true; do
+    sh </dev/ttySAC0 >/dev/ttySAC0 2>&1
+done &
+while true; do sleep 3600; done

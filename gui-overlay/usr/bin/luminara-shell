@@ -1,0 +1,15 @@
+#!/bin/sh
+# ============================================================
+# /usr/bin/luminara-shell - lance le shell graphique Luminara
+# Utilise la console DRM/SDL (kmsdrm) : pas besoin de X ni Wayland.
+# ============================================================
+export SDL_VIDEODRIVER=${SDL_VIDEODRIVER:-kmsdrm}
+export SDL_AUDIODRIVER=dummy
+# rendu logiciel fiable sur Panthor (le GPU accelere viendra plus tard)
+export SDL_RENDER_DRIVER=${SDL_RENDER_DRIVER:-software}
+export SDL_KMSDRM_FBDEV=0
+
+# evite les crashs si le terminal est absent
+export TERM=linux
+
+exec /usr/bin/python3 /usr/share/luminara/shell.py "$@"

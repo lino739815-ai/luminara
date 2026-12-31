@@ -1,0 +1,13 @@
+# Luminara OS - busybox init (session graphique en console DRM)
+# sysinit : montages, /data, reseau USB, telnetd (voir /etc/rc.luminara)
+::sysinit:/etc/rc.luminara
+
+# session graphique principale (respawn si crash)
+::respawn:/usr/bin/luminara-shell
+
+# secours : shell serie (dongle usb-cereal 921600) + console 1
+ttySAC0::respawn:-/bin/sh
+tty1::respawn:-/bin/sh
+
+::ctrlaltdel:/sbin/reboot
+::shutdown:/bin/umount -a -r

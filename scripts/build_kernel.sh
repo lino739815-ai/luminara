@@ -16,7 +16,7 @@ OUT_DIR="${REPO_ROOT}/out"
 KERNEL_DIR="${KERNEL_DIR:-${REPO_ROOT}/kernel}"
 KERNEL_REPO="${KERNEL_REPO:-https://github.com/WoodenWillis/Tensor-mainline.git}"
 KERNEL_BRANCH="${KERNEL_BRANCH:-Sovereign}"
-ROOTFS_SRC="${ROOTFS_SRC:-${OUT_DIR}/rootfs}"
+INITRAMFS_SRC="${INITRAMFS_SRC:-${OUT_DIR}/initramfs}"
 
 ARCH=arm64
 CROSS_COMPILE="${CROSS_COMPILE:-aarch64-linux-gnu-}"
@@ -60,20 +60,22 @@ fi
 df -h . 2>/dev/null | tail -1 || true
 
 # ------------------------------------------------------------
-# 2. embarquer le rootfs Luminara dans l'arbre kernel
-#    (CONFIG_INITRAMFS_SOURCE est relatif a la racine du kernel)
+# 2. embarquer le bootstrap Luminara dans l'arbre kernel
+#    (CONFIG_INITRAMFS_SOURCE est relatif a la racine du kernel ;
+#     c'est l'initramfs MINIMAL : busybox + /init qui switch_root
+#     sur le rootfs complet installe sur userdata par le zip)
 # ------------------------------------------------------------
-if [ ! -d "${ROOTFS_SRC}/bin" ]; then
-    echo "[kernel] [i] out/rootfs absent -> lancement de build_rootfs.sh"
+if [ ! -d "${INITRAMFS_SRC}/bin" ]; then
+    echo "[kernel] [i] out/initramfs absent -> lancement de build_rootfs.sh"
     bash "${REPO_ROOT}/scripts/build_rootfs.sh"
 fi
-echo "[kernel] embarque le rootfs dans ${KERNEL_DIR}/rootfs-luminara"
+echo "[kernel] embarque le bootstrap dans ${KERNEL_DIR}/initramfs-luminara"
 # tar-pipe au lieu de cp -a : les noeuds /dev (root-owned via sudo) ne
 # peuvent pas etre copies par un utilisateur ; on les recree ci-dessous.
-rm -rf "${KERNEL_DIR}/rootfs-luminara"
-mkdir -p "${KERNEL_DIR}/rootfs-luminara"
-tar -C "${ROOTFS_SRC}" --exclude='./dev/console' --exclude='./dev/null' -cf - . \
-  | tar -C "${KERNEL_DIR}/rootfs-luminara" -xf -
+rm -rf "${KERNEL_DIR}/initramfs-luminara"
+mkdir -p "${KERNEL_DIR}/initramfs-luminara"
+tar -C "${INITRAMFS_SRC}" --exclude='./dev/console' --exclude='./dev/null' -cf - . \
+  | tar -C "${KERNEL_DIR}/initramfs-luminara" -xf -
 create_node() {
     # $1=chemin $2=type $3=majeur $4=mineur $5=mode
     if [ "$(id -u)" = "0" ]; then
@@ -82,9 +84,9 @@ create_node() {
         sudo mknod -m "$5" "$1" "$2" "$3" "$4" 2>/dev/null || true
     fi
 }
-mkdir -p "${KERNEL_DIR}/rootfs-luminara/dev"
-[ -c "${KERNEL_DIR}/rootfs-luminara/dev/console" ] || create_node "${KERNEL_DIR}/rootfs-luminara/dev/console" c 5 1 600
-[ -c "${KERNEL_DIR}/rootfs-luminara/dev/null" ]    || create_node "${KERNEL_DIR}/rootfs-luminara/dev/null" c 1 3 666
+mkdir -p "${KERNEL_DIR}/initramfs-luminara/dev"
+[ -c "${KERNEL_DIR}/initramfs-luminara/dev/console" ] || create_node "${KERNEL_DIR}/initramfs-luminara/dev/console" c 5 1 600
+[ -c "${KERNEL_DIR}/initramfs-luminara/dev/null" ]    || create_node "${KERNEL_DIR}/initramfs-luminara/dev/null" c 1 3 666
 
 # ------------------------------------------------------------
 # 3. defconfig + fragment Luminara
@@ -103,7 +105,7 @@ run_make caiman_defconfig
     -e FRAMEBUFFER_CONSOLE \
     -e FRAMEBUFFER_CONSOLE_DETECT_PRIMARY \
     -e INITRAMFS_FORCE \
-    --set-str INITRAMFS_SOURCE "rootfs-luminara" \
+    --set-str INITRAMFS_SOURCE "initramfs-luminara" \
     --set-str LOCALVERSION "" \
     -d LOCALVERSION_AUTO
 run_make olddefconfig

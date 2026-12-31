@@ -1,7 +1,7 @@
-# Installer Luminara sur le Pixel 9 Pro — guide complet
+# Installer Luminara OS sur le Pixel 9 Pro — guide complet
 
 > ⚠️ **AVANT TOUT**
-> - Ça **efface tout** le téléphone (le déverrouillage du bootloader wipe les données).
+> - Ça **efface tout** le téléphone (déverrouillage bootloader + le zip remplace userdata).
 > - **Appels d'urgence non testés** avec le kernel mainline. Ne rends pas ce téléphone indispensable.
 > - Le retour au stock est possible via [Android Flash Tool](https://flash.android.com).
 > - Garde le téléphone chargé (> 50 %) et un bon câble USB.
@@ -9,7 +9,7 @@
 ## Étape 0 — Ce dont tu as besoin
 
 - Un PC **Windows** (pour le `.bat`) avec internet.
-- Le dossier du repo Luminara : `flash_recovery.bat` + le fichier `luminara-caiman-*.zip` (depuis la Release GitHub, onglet *Releases* du repo).
+- `flash_recovery.bat` + `luminara-caiman-*.zip` (Release GitHub du repo).
 - Un Pixel 9 Pro (`caiman`) — pas le Pro XL (`komodo`) ni le 9 (`tokay`).
 
 ## Étape 1 — Déverrouiller le bootloader (une fois)
@@ -39,20 +39,23 @@ Si le `.bat` échoue : vérifie le câble, les drivers USB Google (`usbdriver`),
    (Ou depuis le PC : `adb reboot sideload` puis attends `adb devices` → `sideload`.)
 3. Sur le PC :
    ```
-   adb sideload luminara-caiman-0.1-AAAAMMJJ.zip
+   adb sideload luminara-caiman-0.2-AAAAMMJJ.zip
    ```
-   Le zip (AnyKernel3) remplace le kernel dans `boot_a/b` et le dtb dans `vendor_kernel_boot_a/b`. **Il ne supprime rien** (pas de wipe data).
+   Le zip (AnyKernel3) :
+   - remplace le kernel dans `boot_a/b` et le dtb dans `vendor_kernel_boot_a/b` ;
+   - écrit le **système Luminara OS complet** (`rootfs.ext4` : Alpine + interface Luminara UI) sur `userdata` — **la partition userdata est effacée et remplacée**, c'est l'installation type custom ROM.
 4. Une fois terminé : dans OrangeFox → **Reboot → System**.
 
-## Étape 4 — Boot Luminara
+## Étape 4 — Boot Luminara OS
 
-Au démarrage, tu es sur Linux (kernel mainline, shell busybox) :
+Au démarrage : kernel → initramfs embarqué → `switch_root` sur userdata → **session graphique** :
 
-- **Écran du téléphone** : console sur VT1 (police TER16x32) — kernel messages + shell.
-- **Port série** : `ttySAC0` à 921600 bauds (dongle [usb-cereal](https://github.com/oxda/usb-cereal) si tu en as un).
-- **Câble USB (recommandé)** : branche le téléphone au PC → Windows voit une carte réseau « USB Ethernet Gadget » → DHCP automatique (le PC reçoit une IP en 192.168.237.x) → ouvre **PuTTY** → hôte `192.168.237.1`, protocole **Telnet** → shell root Luminara.
-
-Quelques commandes utiles dans le shell : `uname -a`, `dmesg`, `ip a`, `ls /sys/class/graphics`, `poweroff`.
+- **Écran verrouillé** : glisse vers le haut pour déverrouiller.
+- **Home** : tape une icône pour ouvrir l'app (Réglages, Horloge, Calculette, Terminal, À propos).
+- **Centre de contrôle** : glisse depuis le **coin haut-droit** → Wi-Fi, avion, rotation, torche, luminosité (réelle, sysfs), volume, Éteindre/Réglages/Verrouiller.
+- **Volet notifications** : glisse depuis le **coin haut-gauche**.
+- **Terminal** : clavier AZERTY tactile, exécute de vraies commandes shell (`uname -a`, `dmesg`, `ip a`…).
+- **Shell secours** : branche le câble USB → PuTTY Telnet `192.168.237.1` (marche même sans session graphique).
 
 ## Revenir au stock
 
