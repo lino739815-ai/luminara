@@ -98,6 +98,7 @@ jobs:
               --notes "Build automatique : kernel mainline (Tensor-mainline/Sovereign) + rootfs Alpine + AnyKernel3.
           **Installation :** 1) flash_recovery.bat (recovery OrangeFox) 2) adb sideload du zip depuis le recovery." \
             || { echo "::error::gh release create a echoue"; exit 1; }
+          fi
 
       - name: Publication du log (toujours, pour diagnostic)
         if: always()
