@@ -365,7 +365,7 @@ public class MainActivity extends Activity {
         row1.addView(tileBluetooth, tileLp());
         row1.addView(tileAirplane, tileLp());
         row1.addView(tileTorch, tileLp());
-        panel.addView(rowWithTopMargin(row1, dp(16)));
+        panel.addView(row1, rowWithTopMargin(row1, dp(16)));
 
         // rangee de tuiles 2
         LinearLayout row2 = new LinearLayout(this);
@@ -383,7 +383,7 @@ public class MainActivity extends Activity {
         row2.addView(tileLock, tileLp());
         row2.addView(tileSettings, tileLp());
         row2.addView(tileApps, tileLp());
-        panel.addView(rowWithTopMargin(row2, dp(10)));
+        panel.addView(row2, rowWithTopMargin(row2, dp(10)));
 
         // luminosite
         panel.addView(sectionLabel("Luminosite", dp(18)));
@@ -436,7 +436,7 @@ public class MainActivity extends Activity {
         offBtn.setOnClickListener(v -> requestPowerAction(true));
         powerRow.addView(rebootBtn, tileLp());
         powerRow.addView(offBtn, tileLp());
-        panel.addView(rowWithTopMargin(powerRow, dp(14)));
+        panel.addView(powerRow, rowWithTopMargin(powerRow, dp(14)));
 
         return overlay;
     }
@@ -755,7 +755,8 @@ public class MainActivity extends Activity {
     private void openWifiPanel() {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                startActivity(Settings.Panel.createIntent(Settings.Panel.ACTION_WIFI));
+                startActivity(new Intent(Settings.Panel.ACTION_WIFI)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                 return;
             }
         } catch (Exception ignored) { }
