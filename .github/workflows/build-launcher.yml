@@ -35,8 +35,6 @@ jobs:
 
       - name: SDK Android 35
         uses: android-actions/setup-android@v3
-        with:
-          log-level: info
 
       - name: Installer plateformes/build-tools
         run: |
