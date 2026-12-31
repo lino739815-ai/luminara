@@ -54,8 +54,9 @@ if [ ! -f "${KERNEL_DIR}/arch/arm64/configs/caiman_defconfig" ]; then
     git clone --depth=1 --branch "${KERNEL_BRANCH}" "${KERNEL_REPO}" "${KERNEL_DIR}"
 fi
 
-# liberer de l'espace disque : inutiles pour Image+dtbs
-rm -rf "${KERNEL_DIR}/Documentation" "${KERNEL_DIR}/samples" 2>/dev/null || true
+# NB : ne PAS supprimer Documentation/ ni samples/ — l'arbre Kconfig les
+# source (Kconfig:32 source "Documentation/Kconfig", lib/Kconfig.debug:1937
+# source "samples/Kconfig") et conf echoue sinon.
 df -h . 2>/dev/null | tail -1 || true
 
 # ------------------------------------------------------------

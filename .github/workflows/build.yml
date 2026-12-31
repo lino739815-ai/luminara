@@ -49,7 +49,7 @@ jobs:
           cd kernel
           git sparse-checkout set --cone \
             arch block certs crypto drivers fs include init io_uring ipc \
-            kernel lib LICENSES mm net rust scripts security sound usr virt
+            kernel lib LICENSES mm net rust samples scripts security sound usr virt Documentation
           echo "== verification du checkout =="
           ls arch/arm64/configs/caiman_defconfig
           ls Kconfig Makefile scripts/kconfig/conf.c scripts/kconfig/lexer.l scripts/kconfig/parser.y
@@ -60,14 +60,14 @@ jobs:
       - name: Kernel (caiman_defconfig + fragment, Image + dtbs)
         run: |
           echo "gcc : $(gcc --version | head -1)"
-          echo "flex : $(flex --version 2>&1 | head -1)"
-          echo "bison : $(bison --version 2>&1 | head -1)"
-          bash scripts/build_kernel.sh 2>&1 | tee /tmp/kernel-step.log
+          bash scripts/build_kernel.sh > /tmp/kernel-step.log 2>&1
+          tail -n 25 /tmp/kernel-step.log
           df -h / | tail -1
 
       - name: Zip flashable (AnyKernel3)
         run: |
-          bash scripts/build_zip.sh 2>&1 | tee /tmp/zip-step.log
+          bash scripts/build_zip.sh > /tmp/zip-step.log 2>&1
+          tail -n 25 /tmp/zip-step.log
           cp -f flash_recovery.bat out/
           echo "ZIP_NAME=$(ls out/luminara-caiman-*.zip | xargs -n1 basename)" >> "$GITHUB_ENV"
 
