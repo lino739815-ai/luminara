@@ -109,11 +109,13 @@ fi
 
 rm -f "${ROOTFS_OUT}/README.md" "${ROOTFS_OUT}/.gos" 2>/dev/null || true
 chmod 755 "${ROOTFS_OUT}/init" "${ROOTFS_OUT}/etc/rc.luminara" \
-          "${ROOTFS_OUT}/usr/bin/luminara-shell" 2>/dev/null || true
+          "${ROOTFS_OUT}/usr/bin/luminara-shell" \
+          "${ROOTFS_OUT}/usr/bin/luminara-android" \
+          "${ROOTFS_OUT}/usr/bin/luminara-session" 2>/dev/null || true
 
 # identification du systeme (detectee par l'initramfs)
 cat > "${ROOTFS_OUT}/etc/luminara-release" <<EOF
-Luminara OS ${LUMINARA_VERSION:-0.2} (Pixel 9 Pro - caiman)
+Luminara OS ${LUMINARA_VERSION:-0.3} (Pixel 9 Pro - caiman)
 EOF
 
 # repertoire home
@@ -141,6 +143,10 @@ cp -f "${REPO_ROOT}/rootfs-overlay/etc/udhcpd.conf" "${INITRAMFS_OUT}/etc/udhcpd
 #    Repli local : apk.static telecharge (sandbox sans docker).
 # ------------------------------------------------------------
 GUI_PKGS="python3 py3-pygame sdl2 mesa-dri-gallium eudev e2fsprogs font-dejavu tzdata"
+# couche Android (Waydroid dans un conteneur LXC, affiche par cage)
+if [ "${WITH_ANDROID:-}" = "binder" ]; then
+    GUI_PKGS="${GUI_PKGS} waydroid cage lxc dnsmasq iptables"
+fi
 APK_LOG="${OUT_DIR}/apk.log"
 APK_DONE="no"
 

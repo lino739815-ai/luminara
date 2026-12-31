@@ -1,0 +1,51 @@
+#!/bin/sh
+# ============================================================
+# luminara-android - pilote Waydroid (Android en conteneur LXC)
+# Usage :
+#   luminara-android init    telecharge les images Android (~1 Go)
+#   luminara-android start   lance la session Android via cage
+#   luminara-android stop    arrete la session Android
+#   luminara-android status  etat (binder, images)
+# ============================================================
+export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/luminara}
+mkdir -p "$XDG_RUNTIME_DIR" /var/lib/waydroid 2>/dev/null
+chmod 700 "$XDG_RUNTIME_DIR" 2>/dev/null
+
+case "${1:-status}" in
+  init)
+    echo "[android] telechargement des images Android (reseau requis)..."
+    if ! waydroid init -s GAPPS; then
+        echo "[android] variante GAPPS indisponible, images vanilla..."
+        waydroid init
+    fi
+    echo "[android] images pretes."
+    ;;
+  start)
+    if [ ! -e /dev/binder ]; then
+        echo "[android] ERREUR : /dev/binder absent."
+        echo "          Le kernel doit etre builde avec WITH_ANDROID=binder."
+        exit 1
+    fi
+    if [ ! -d /var/lib/waydroid ]; then
+        echo "[android] images absentes : lance 'luminara-android init' d'abord."
+        exit 1
+    fi
+    echo "[android] demarrage de la session Android (cage + Waydroid)..."
+    # cage = compositeur Wayland minimal qui affiche l'UI Android
+    exec cage -- waydroid show-full-ui
+    ;;
+  stop)
+    waydroid session stop 2>/dev/null || true
+    echo "[android] session arretee."
+    ;;
+  status)
+    echo "binder : $(ls /dev/binder* 2>/dev/null | tr '\n' ' ')"
+    echo "waydroid : $(command -v waydroid || echo absent)"
+    echo "images : $([ -d /var/lib/waydroid ] && echo presentes || echo absentes)"
+    waydroid status 2>/dev/null || true
+    ;;
+  *)
+    echo "usage: luminara-android {init|start|stop|status}"
+    exit 2
+    ;;
+esac

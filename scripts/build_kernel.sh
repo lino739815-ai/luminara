@@ -20,6 +20,10 @@ INITRAMFS_SRC="${INITRAMFS_SRC:-${OUT_DIR}/initramfs}"
 
 ARCH=arm64
 CROSS_COMPILE="${CROSS_COMPILE:-aarch64-linux-gnu-}"
+# mode Android (binder Rust) : build LLVM obligatoire (clang/lld)
+if [ "${WITH_ANDROID:-}" = "binder" ] && [ -z "${MAKE_EXTRA:-}" ]; then
+    MAKE_EXTRA="LLVM=1"
+fi
 
 # run_make <args...> : lance make, et si echec, diffuse le log en annotations
 # GitHub par morceaux (limite ~1 Ko/annotation respectee) + dans le SUMMARY
@@ -90,25 +94,32 @@ mkdir -p "${KERNEL_DIR}/initramfs-luminara/dev"
 
 # ------------------------------------------------------------
 # 3. defconfig + fragment Luminara
-#    - RUST desactive (pas besoin de binder pour un Linux pur)
 #    - VT / framebuffer console assures (shell sur l'ecran)
 #    - initramfs embarque force (ignore les ramdisks Android)
+#    - mode binder (WITH_ANDROID=binder) : RUST + binder Android
+#      (necessaire pour Waydroid) + PSI + cgroups supplementaires,
+#      build passe en LLVM=1 (clang) car binder est en Rust ici.
+#    - sinon : RUST desactive, build GCC pur (plus rapide)
 # ------------------------------------------------------------
 cd "${KERNEL_DIR}"
 echo "[kernel] caiman_defconfig + fragment Luminara"
 run_make caiman_defconfig
-./scripts/config --file .config \
-    -d RUST \
-    -d ANDROID_BINDER_IPC_RUST \
-    -e VT \
-    -e VT_CONSOLE \
-    -e FRAMEBUFFER_CONSOLE \
-    -e FRAMEBUFFER_CONSOLE_DETECT_PRIMARY \
-    -e INITRAMFS_FORCE \
-    --set-str INITRAMFS_SOURCE "initramfs-luminara" \
-    --set-str LOCALVERSION "" \
-    -d LOCALVERSION_AUTO
-run_make olddefconfig
+FRAGMENT=(-d LOCALVERSION_AUTO
+    -e VT -e VT_CONSOLE -e FRAMEBUFFER_CONSOLE -e FRAMEBUFFER_CONSOLE_DETECT_PRIMARY
+    -e INITRAMFS_FORCE
+    --set-str INITRAMFS_SOURCE "initramfs-luminara"
+    --set-str LOCALVERSION "")
+if [ "${WITH_ANDROID:-}" = "binder" ]; then
+    echo "[kernel] mode ANDROID : binder (Rust) + PSI + cgroups"
+    FRAGMENT+=(-e RUST -e ANDROID_BINDER_IPC_RUST -e PSI
+        -e CGROUP_FREEZER -e CGROUP_DEVICE -e CGROUP_CPUACCT
+        -e CGROUP_CPUSET -e CGROUP_SCHED -e USER_NS -e PID_NS -e NET_NS)
+else
+    echo "[kernel] mode classique : RUST desactive"
+    FRAGMENT+=(-d RUST -d ANDROID_BINDER_IPC_RUST)
+fi
+./scripts/config --file .config "${FRAGMENT[@]}"
+run_make ${MAKE_EXTRA:-} olddefconfig
 
 # verifs rapides de la config effective
 for opt in CONFIG_INITRAMFS_SOURCE CONFIG_INITRAMFS_FORCE CONFIG_VT CONFIG_FRAMEBUFFER_CONSOLE; do
@@ -120,7 +131,7 @@ done
 #    tel quel, format header arm64 'Image') + dtbs
 # ------------------------------------------------------------
 echo "[kernel] build Image + dtbs"
-run_make -j"$(nproc)" Image dtbs
+run_make ${MAKE_EXTRA:-} -j"$(nproc)" Image dtbs
 
 # ------------------------------------------------------------
 # 5. copies finales

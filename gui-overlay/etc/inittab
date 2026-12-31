@@ -3,7 +3,7 @@
 ::sysinit:/etc/rc.luminara
 
 # session graphique principale (respawn si crash)
-::respawn:/usr/bin/luminara-shell
+::respawn:/usr/bin/luminara-session
 
 # secours : shell serie (dongle usb-cereal 921600) + console 1
 ttySAC0::respawn:-/bin/sh

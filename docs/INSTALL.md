@@ -39,7 +39,7 @@ Si le `.bat` échoue : vérifie le câble, les drivers USB Google (`usbdriver`),
    (Ou depuis le PC : `adb reboot sideload` puis attends `adb devices` → `sideload`.)
 3. Sur le PC :
    ```
-   adb sideload luminara-caiman-0.2-AAAAMMJJ.zip
+   adb sideload luminara-caiman-0.3-AAAAMMJJ.zip
    ```
    Le zip (AnyKernel3) :
    - remplace le kernel dans `boot_a/b` et le dtb dans `vendor_kernel_boot_a/b` ;
@@ -56,6 +56,15 @@ Au démarrage : kernel → initramfs embarqué → `switch_root` sur userdata �
 - **Volet notifications** : glisse depuis le **coin haut-gauche**.
 - **Terminal** : clavier AZERTY tactile, exécute de vraies commandes shell (`uname -a`, `dmesg`, `ip a`…).
 - **Shell secours** : branche le câble USB → PuTTY Telnet `192.168.237.1` (marche même sans session graphique).
+
+## Étape 5 — Android (optionnel, Waydroid)
+
+1. Ouvre l'app **Android** sur le téléphone (ou Réglages → Android).
+2. **1. Installer Android (images)** : télécharge ~1 Go d'images Android sur le téléphone (Wi-Fi/USB requis, plusieurs minutes).
+3. **2. Ouvrir Android** : la session Android s'affiche. Pour installer une APK : dans le Terminal Luminara, `waydroid app install /chemin/fichier.apk`, ou depuis le PC via adb (Waydroid écoute sur le port réseau habituel).
+4. Ferme la fenêtre Android pour revenir à Luminara.
+
+> Play Integrity ne passe pas : banques et Snapchat risquent d'être bloqués (voir README).
 
 ## Revenir au stock
 

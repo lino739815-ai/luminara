@@ -26,6 +26,20 @@ Au boot : kernel → initramfs minimal (embarqué dans le kernel) → `switch_ro
 - **Clavier tactile AZERTY** complet dans le Terminal.
 - Animations : transitions d'ouverture d'app, sliders réactifs, respawn de session.
 
+## Android dans Luminara (Waydroid, expérimental)
+
+Le kernel est compilé avec le **driver binder Android** (Rust, `WITH_ANDROID=binder`, build LLVM) et le rootfs inclut **Waydroid + cage**. Depuis l'app **Android** (ou Réglages → Android) :
+
+1. **Installer Android** — télécharge les images (~1 Go, réseau requis) sur le téléphone.
+2. **Ouvrir Android** — la session Android s'affiche en plein écran (compositeur cage). Installe tes APK avec `waydroid app install fichier.apk` (Terminal Luminara) ou via adb.
+3. Ferme la fenêtre Android pour revenir à Luminara UI.
+
+> ⚠️ **Limites honnêtes** : Play Integrity (l'attestation Google) ne passe pas sur un environnement non certifié. Les **apps bancaires** et **Snapchat** ont de fortes chances d'être bloquées, même si Android démarre. Beaucoup d'autres apps fonctionnent.
+
+## Nouvelles apps (v0.3)
+
+Téléphone (composeur + écran d'appel démo), Messages (conversations + clavier), Photos (galerie procédurale), Notes (avec clavier tactile), Météo (hors-ligne démo), Android/Waydroid. Le centre de contrôle et les cartes utilisent un effet **verre dépoli original** (« Lumen Glass »), et l'écran verrouillé affiche des widgets météo/batterie + raccourcis torche/appareil photo.
+
 ## Démarrage rapide (Windows)
 
 1. **Déverrouille le bootloader** (une fois) — ça efface tout : `adb reboot bootloader` → `fastboot flashing unlock`.

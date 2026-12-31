@@ -1,0 +1,21 @@
+#!/bin/sh
+# ============================================================
+# luminara-session - boucle de session graphique
+#   - demarre Luminara UI (SDL/kmsdrm)
+#   - si l'app Android demande la bascule (/run/luminara/android-request),
+#     lance la session Android via cage+Waydroid
+#   - quand Android se ferme, revient a Luminara UI
+# ============================================================
+mkdir -p /run/luminara 2>/dev/null
+while true; do
+    if [ -f /run/luminara/android-request ]; then
+        rm -f /run/luminara/android-request
+        /usr/bin/luminara-android start
+        # retour a Luminara UI quand la fenetre Android se ferme
+        sleep 1
+        continue
+    fi
+    /usr/bin/luminara-shell
+    # anti-boucle si le shell crashe en boucle
+    sleep 1
+done

@@ -1,7 +1,8 @@
 name: Build Luminara
 
-# Construit le kernel mainline caiman + le rootfs Alpine + le zip flashable
-# AnyKernel3, et publie une Release GitHub.
+# Construit le kernel mainline caiman (LLVM + Rust binder pour Android),
+# le rootfs Alpine (Luminara UI + Waydroid), le zip flashable AnyKernel3
+# et publie une Release GitHub.
 # Declencheur : manuel (Actions -> Run workflow) ou push d'un tag v*
 
 on:
@@ -24,8 +25,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     env:
-      CROSS_COMPILE: aarch64-linux-gnu-
       ARCH: arm64
+      WITH_ANDROID: binder
 
     steps:
       - name: Checkout Luminara
@@ -35,13 +36,16 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            gcc-aarch64-linux-gnu flex bison bc libssl-dev libelf-dev \
-            cpio lz4 zip unzip dwarves python3 e2fsprogs qemu-user-static
-
-      - name: Rootfs (Alpine minirootfs + overlay Luminara)
-        run: |
-          bash scripts/build_rootfs.sh > /tmp/rootfs-step.log 2>&1
-          tail -n 25 /tmp/rootfs-step.log
+            flex bison bc libssl-dev libelf-dev \
+            cpio lz4 zip unzip dwarves python3 e2fsprogs \
+            clang lld llvm libclang-dev
+          # toolchain Rust epinglee (kernel 7.4 : rustc >= 1.85, le binder est en Rust)
+          command -v rustup >/dev/null 2>&1 || curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          export PATH="$HOME/.cargo/bin:$PATH"
+          rustup toolchain install 1.85.0 --profile minimal --component rust-src
+          rustup default 1.85.0
+          cargo install --locked bindgen-cli
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
       - name: Kernel - clone sparse (WoodenWillis/Tensor-mainline @ Sovereign)
         run: |
@@ -60,14 +64,21 @@ jobs:
           test -s arch/arm64/configs/caiman_defconfig || { echo "::error::caiman_defconfig absent du checkout"; exit 1; }
           df -h / | tail -1
 
-      - name: Kernel (caiman_defconfig + fragment, Image + dtbs)
+      - name: Rootfs (Alpine minirootfs + overlay Luminara + Waydroid)
         run: |
-          echo "gcc : $(gcc --version | head -1)"
+          bash scripts/build_rootfs.sh > /tmp/rootfs-step.log 2>&1
+          tail -n 25 /tmp/rootfs-step.log
+
+      - name: Kernel (caiman_defconfig + fragment Android, Image + dtbs en LLVM)
+        run: |
+          echo "clang : $(clang --version | head -1)"
+          echo "rustc : $(rustc --version)"
+          echo "bindgen : $(~/.cargo/bin/bindgen --version 2>/dev/null || echo 'via cargo bin')"
           bash scripts/build_kernel.sh > /tmp/kernel-step.log 2>&1
           tail -n 25 /tmp/kernel-step.log
           df -h / | tail -1
 
-      - name: Zip flashable (AnyKernel3)
+      - name: Zip flashable (AnyKernel3 + rootfs)
         run: |
           bash scripts/build_zip.sh > /tmp/zip-step.log 2>&1
           tail -n 25 /tmp/zip-step.log
@@ -97,7 +108,7 @@ jobs:
               out/luminara-caiman-*.zip out/Image out/caiman.dtb out/flash_recovery.bat \
               --repo "$GITHUB_REPOSITORY" \
               --title "Luminara $TAG (Pixel 9 Pro - caiman)" \
-              --notes "Build automatique : kernel mainline (Tensor-mainline/Sovereign) + rootfs Alpine + AnyKernel3.
+              --notes "Build automatique : kernel mainline (Tensor-mainline/Sovereign, binder Android) + Luminara UI (glass) + Waydroid + AnyKernel3.
           **Installation :** 1) flash_recovery.bat (recovery OrangeFox) 2) adb sideload du zip depuis le recovery." \
             || { echo "::error::gh release create a echoue"; exit 1; }
           fi
@@ -120,19 +131,19 @@ jobs:
             tail -n 100 /tmp/rootfs-step.log 2>/dev/null || echo "(absent)"
             echo '```'
             echo ""
+            echo "### /tmp/kernel-step.log — lignes d'erreur"
+            echo '```'
+            grep -naE "(error:|Error [0-9]+|undefined reference|undefined symbol|No such file|cannot find|Segmentation|error\[R" /tmp/kernel-step.log 2>/dev/null | head -n 40 || echo "(aucune)"
+            echo '```'
+            echo ""
+            echo "### /tmp/kernel-step.log (fin, 150 lignes)"
+            echo '```'
+            tail -n 150 /tmp/kernel-step.log 2>/dev/null || echo "(absent)"
+            echo '```'
+            echo ""
             echo "### /tmp/zip-step.log (fin, 150 lignes)"
             echo '```'
             tail -n 150 /tmp/zip-step.log 2>/dev/null || echo "(absent)"
-            echo '```'
-            echo ""
-            echo "### /tmp/kernel-step.log — lignes d'erreur"
-            echo '```'
-            grep -naE "(error:|Error [0-9]+|undefined reference|undefined symbol|No such file|cannot find|Segmentation)" /tmp/kernel-step.log 2>/dev/null | head -n 40 || echo "(aucune)"
-            echo '```'
-            echo ""
-            echo "### /tmp/kernel-step.log (fin, 120 lignes)"
-            echo '```'
-            tail -n 120 /tmp/kernel-step.log 2>/dev/null || echo "(absent)"
             echo '```'
           } > /tmp/body.md
           gh api repos/${GITHUB_REPOSITORY}/issues \
