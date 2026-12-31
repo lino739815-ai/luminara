@@ -1,0 +1,13 @@
+# Luminara - busybox init (pas d'openrc, shell direct)
+# sysinit : montage fs + reseau USB + telnetd (voir /etc/rc.luminara)
+::sysinit:/etc/rc.luminara
+
+# shell sur l'ecran (VT1 / fbcon)
+tty1::respawn:-/bin/sh
+
+# shell sur le port serie (dongle usb-cereal, 921600 bauds)
+ttySAC0::respawn:-/bin/sh
+
+# Ctrl-Alt-Del = reboot ; propre a l'arret
+::ctrlaltdel:/sbin/reboot
+::shutdown:/bin/umount -a -r

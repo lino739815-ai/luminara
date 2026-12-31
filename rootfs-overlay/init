@@ -1,0 +1,4 @@
+#!/bin/sh
+# /init - point d'entree de l'initramfs embarque dans le kernel Luminara.
+# Le kernel cherche /init ; on delegue au busybox init d'Alpine.
+exec /sbin/init

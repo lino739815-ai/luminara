@@ -1,0 +1,11 @@
+# /etc/profile - shell Luminara
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PS1='luminara@\h:\w\$ '
+export TERM=linux
+alias l='ls -la'
+alias ll='ls -l'
+alias clear='printf "\033[2J\033[3J\033[H"'
+echo ""
+echo "  LUMINARA - Linux sur Pixel 9 Pro (caiman)"
+echo "  Aide rapide : ls, cat, dmesg, ip a, uname -a, poweroff"
+echo ""

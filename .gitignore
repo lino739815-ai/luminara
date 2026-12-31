@@ -1,0 +1,10 @@
+# Luminara - ignore les artefacts de build et les telechargements
+out/
+kernel/
+work/
+platform-tools/
+*.zip
+*.img
+*.tar.gz
+*.lz4
+__pycache__/
