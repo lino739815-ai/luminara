@@ -64,6 +64,34 @@ jobs:
           bash scripts/build_kernel.sh
           df -h / | tail -1
 
+      - name: Publication du log en cas d'echec (issue GitHub)
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "## Echec run ${GITHUB_RUN_ID} (${GITHUB_REF})"
+            echo ""
+            echo "### df / free"
+            echo '```'
+            df -h / | tail -2
+            free -h
+            echo '```'
+            echo ""
+            echo "### out/make.log (fin, 400 lignes)"
+            echo '```'
+            tail -n 400 out/make.log 2>/dev/null || echo "(absent)"
+            echo '```'
+            echo ""
+            echo "### out/ (contenu)"
+            echo '```'
+            ls -la out/ 2>/dev/null || echo "(absent)"
+            echo '```'
+          } > /tmp/body.md
+          gh api repos/${GITHUB_REPOSITORY}/issues \
+            -f title="log echec run ${GITHUB_RUN_ID}" \
+            -F body=@/tmp/body.md || echo "::warning::publication du log impossible"
+
       - name: Zip flashable (AnyKernel3)
         run: |
           bash scripts/build_zip.sh
