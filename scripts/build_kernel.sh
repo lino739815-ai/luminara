@@ -103,7 +103,7 @@ mkdir -p "${KERNEL_DIR}/initramfs-luminara/dev"
 # ------------------------------------------------------------
 cd "${KERNEL_DIR}"
 echo "[kernel] caiman_defconfig + fragment Luminara"
-run_make caiman_defconfig
+run_make ${MAKE_EXTRA:-} caiman_defconfig
 FRAGMENT=(-d LOCALVERSION_AUTO
     -e VT -e VT_CONSOLE -e FRAMEBUFFER_CONSOLE -e FRAMEBUFFER_CONSOLE_DETECT_PRIMARY
     -e INITRAMFS_FORCE
