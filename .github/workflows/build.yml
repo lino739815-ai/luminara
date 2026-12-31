@@ -17,6 +17,7 @@ on:
 
 permissions:
   contents: write
+  issues: write
 
 jobs:
   build:
@@ -61,7 +62,7 @@ jobs:
           echo "gcc : $(gcc --version | head -1)"
           echo "flex : $(flex --version 2>&1 | head -1)"
           echo "bison : $(bison --version 2>&1 | head -1)"
-          bash scripts/build_kernel.sh
+          bash scripts/build_kernel.sh 2>&1 | tee /tmp/kernel-step.log
           df -h / | tail -1
 
       - name: Publication du log en cas d'echec (issue GitHub)
@@ -72,15 +73,25 @@ jobs:
           {
             echo "## Echec run ${GITHUB_RUN_ID} (${GITHUB_REF})"
             echo ""
-            echo "### df / free"
+            echo "### env / outils"
             echo '```'
-            df -h / | tail -2
+            gcc --version | head -1
+            flex --version 2>&1 | head -1
+            bison --version 2>&1 | head -1
+            make --version | head -1
+            nproc
             free -h
+            df -h / | tail -2
             echo '```'
             echo ""
-            echo "### out/make.log (fin, 400 lignes)"
+            echo "### dmesg OOM (dernieres lignes)"
             echo '```'
-            tail -n 400 out/make.log 2>/dev/null || echo "(absent)"
+            sudo dmesg 2>/dev/null | grep -iE "oom|killed process|memory" | tail -n 10 || echo "(dmesg indisponible)"
+            echo '```'
+            echo ""
+            echo "### /tmp/kernel-step.log (fin, 300 lignes)"
+            echo '```'
+            tail -n 300 /tmp/kernel-step.log 2>/dev/null || echo "(absent)"
             echo '```'
             echo ""
             echo "### out/ (contenu)"

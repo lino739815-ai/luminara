@@ -27,7 +27,9 @@ MAKE_LOG="${OUT_DIR}/make.log"
 run_make() {
     echo "[kernel] make $*"
     set -o pipefail
-    if ! make ARCH=${ARCH} CROSS_COMPILE="${CROSS_COMPILE}" "$@" 2>&1 | tee "${MAKE_LOG}"; then
+    # stdbuf : force le line-buffering de make (sinon en pipe il bufferise par
+    # blocs et un kill silencieux perd tout le tail)
+    if ! stdbuf -oL -eL make ARCH=${ARCH} CROSS_COMPILE="${CROSS_COMPILE}" "$@" 2>&1 | tee "${MAKE_LOG}"; then
         echo "::error::make $* a echoue - fin du log :"
         # le tail complet, decoupe en annotations < 900 caracteres chacune
         tail -c 6000 "${MAKE_LOG}" | fold -w 850 | tr -d '\r' | while IFS= read -r l; do
