@@ -65,47 +65,9 @@ jobs:
           bash scripts/build_kernel.sh 2>&1 | tee /tmp/kernel-step.log
           df -h / | tail -1
 
-      - name: Publication du log en cas d'echec (issue GitHub)
-        if: failure()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          {
-            echo "## Echec run ${GITHUB_RUN_ID} (${GITHUB_REF})"
-            echo ""
-            echo "### env / outils"
-            echo '```'
-            gcc --version | head -1
-            flex --version 2>&1 | head -1
-            bison --version 2>&1 | head -1
-            make --version | head -1
-            nproc
-            free -h
-            df -h / | tail -2
-            echo '```'
-            echo ""
-            echo "### dmesg OOM (dernieres lignes)"
-            echo '```'
-            sudo dmesg 2>/dev/null | grep -iE "oom|killed process|memory" | tail -n 10 || echo "(dmesg indisponible)"
-            echo '```'
-            echo ""
-            echo "### /tmp/kernel-step.log (fin, 300 lignes)"
-            echo '```'
-            tail -n 300 /tmp/kernel-step.log 2>/dev/null || echo "(absent)"
-            echo '```'
-            echo ""
-            echo "### out/ (contenu)"
-            echo '```'
-            ls -la out/ 2>/dev/null || echo "(absent)"
-            echo '```'
-          } > /tmp/body.md
-          gh api repos/${GITHUB_REPOSITORY}/issues \
-            -f title="log echec run ${GITHUB_RUN_ID}" \
-            -F body=@/tmp/body.md || echo "::warning::publication du log impossible"
-
       - name: Zip flashable (AnyKernel3)
         run: |
-          bash scripts/build_zip.sh
+          bash scripts/build_zip.sh 2>&1 | tee /tmp/zip-step.log
           cp -f flash_recovery.bat out/
           echo "ZIP_NAME=$(ls out/luminara-caiman-*.zip | xargs -n1 basename)" >> "$GITHUB_ENV"
 
@@ -134,4 +96,31 @@ jobs:
               --title "Luminara $TAG (Pixel 9 Pro - caiman)" \
               --notes "Build automatique : kernel mainline (Tensor-mainline/Sovereign) + rootfs Alpine + AnyKernel3.
           **Installation :** 1) flash_recovery.bat (recovery OrangeFox) 2) adb sideload du zip depuis le recovery."
+
+      - name: Publication du log (toujours, pour diagnostic)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "## Run ${GITHUB_RUN_ID} (${GITHUB_REF}) — conclusion du job : ${{ job.status }}"
+            echo ""
+            echo "### out/ (contenu)"
+            echo '```'
+            ls -la out/ 2>/dev/null || echo "(absent)"
+            echo '```'
+            echo ""
+            echo "### /tmp/zip-step.log (fin, 150 lignes)"
+            echo '```'
+            tail -n 150 /tmp/zip-step.log 2>/dev/null || echo "(absent)"
+            echo '```'
+            echo ""
+            echo "### /tmp/kernel-step.log (fin, 200 lignes)"
+            echo '```'
+            tail -n 200 /tmp/kernel-step.log 2>/dev/null || echo "(absent)"
+            echo '```'
+          } > /tmp/body.md
+          gh api repos/${GITHUB_REPOSITORY}/issues \
+            -f title="log run ${GITHUB_RUN_ID} (${{ job.status }})" \
+            -F body=@/tmp/body.md || echo "::warning::publication du log impossible"
           fi

@@ -53,10 +53,11 @@ rm -f "${ZIP_PATH}"
 
 echo "[zip] produits : ${ZIP_PATH} ($(du -h "${ZIP_PATH}" | cut -f1))"
 
-# verif rapide du contenu
+# verif rapide du contenu (|| true : head ferme le tube et grep recoit
+# SIGPIPE -> pipefail tuerait le script apres avoir cree le zip)
 if command -v unzip >/dev/null 2>&1; then
     echo "[zip] contenu :"
-    unzip -l "${ZIP_PATH}" | grep -E "(anykernel.sh|Image$|dtb$|META-INF|tools/)" | head -10
+    unzip -l "${ZIP_PATH}" | grep -E "(anykernel.sh|Image$|dtb$|META-INF|tools/)" | head -10 || true
 fi
 
 # metadonnees pour la CI
