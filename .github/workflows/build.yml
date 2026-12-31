@@ -87,14 +87,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v$(cat VERSION)-$(date +%Y%m%d)"
+          TAG="${GITHUB_REF_NAME}"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" out/luminara-caiman-*.zip out/Image out/caiman.dtb out/flash_recovery.bat --clobber
           else
             gh release create "$TAG" \
               out/luminara-caiman-*.zip out/Image out/caiman.dtb out/flash_recovery.bat \
               --repo "$GITHUB_REPOSITORY" \
-              --target "$GITHUB_SHA" \
               --title "Luminara $TAG (Pixel 9 Pro - caiman)" \
               --notes "Build automatique : kernel mainline (Tensor-mainline/Sovereign) + rootfs Alpine + AnyKernel3.
           **Installation :** 1) flash_recovery.bat (recovery OrangeFox) 2) adb sideload du zip depuis le recovery." \
