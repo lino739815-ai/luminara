@@ -97,9 +97,14 @@ jobs:
           {
             echo "## Launcher run ${GITHUB_RUN_ID} (${GITHUB_REF}) — ${{ job.status }}"
             echo ""
-            echo "### fin du log gradle (120 lignes)"
+            echo "### lignes d'erreur gradle"
             echo '```'
-            tail -n 120 /tmp/launcher-build.log 2>/dev/null || echo "(absent)"
+            grep -naE "(error:|FAILED|What went wrong|Execution failed|Could not|Unable to|AAPT|error: cannot)" /tmp/launcher-build.log 2>/dev/null | head -n 60 || echo "(aucune)"
+            echo '```'
+            echo ""
+            echo "### fin du log gradle (60 lignes)"
+            echo '```'
+            tail -n 60 /tmp/launcher-build.log 2>/dev/null || echo "(absent)"
             echo '```'
           } > /tmp/launcher-body.md
           gh api repos/${GITHUB_REPOSITORY}/issues \
