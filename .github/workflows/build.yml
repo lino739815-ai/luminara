@@ -39,7 +39,9 @@ jobs:
             cpio lz4 zip unzip dwarves python3 e2fsprogs qemu-user-static
 
       - name: Rootfs (Alpine minirootfs + overlay Luminara)
-        run: bash scripts/build_rootfs.sh
+        run: |
+          bash scripts/build_rootfs.sh > /tmp/rootfs-step.log 2>&1
+          tail -n 25 /tmp/rootfs-step.log
 
       - name: Kernel - clone sparse (WoodenWillis/Tensor-mainline @ Sovereign)
         run: |
@@ -111,6 +113,11 @@ jobs:
             echo "### out/ (contenu)"
             echo '```'
             ls -la out/ 2>/dev/null || echo "(absent)"
+            echo '```'
+            echo ""
+            echo "### /tmp/rootfs-step.log (fin, 100 lignes)"
+            echo '```'
+            tail -n 100 /tmp/rootfs-step.log 2>/dev/null || echo "(absent)"
             echo '```'
             echo ""
             echo "### /tmp/zip-step.log (fin, 150 lignes)"

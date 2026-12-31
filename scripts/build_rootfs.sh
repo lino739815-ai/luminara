@@ -135,45 +135,69 @@ chmod 755 "${INITRAMFS_OUT}/init"
 cp -f "${REPO_ROOT}/rootfs-overlay/etc/udhcpd.conf" "${INITRAMFS_OUT}/etc/udhcpd.conf"
 
 # ------------------------------------------------------------
-# 5. paquets GUI (python3/pygame/SDL2) : apk via qemu-user (CI)
-#    Localement (sandbox) : saute, le rootfs reste shell-only.
+# 5. paquets GUI (python3/pygame/SDL2) : apk.static natif
+#    (apk x86_64 du runner deballe les paquets aarch64 dans le
+#     rootfs sans chroot ni qemu ; les scripts sont sautes)
 # ------------------------------------------------------------
 GUI_PKGS="python3 py3-pygame sdl2 mesa-dri-gallium eudev e2fsprogs font-dejavu tzdata"
-QEMU_BIN="/usr/bin/qemu-aarch64-static"
-if command -v qemu-aarch64-static >/dev/null 2>&1; then QEMU_BIN="$(command -v qemu-aarch64-static)"; fi
+APK_LOG="${OUT_DIR}/apk.log"
+APK_DONE="no"
 
-if [ -x "${QEMU_BIN}" ] && command -v chroot >/dev/null 2>&1; then
-    echo "[rootfs] installation des paquets GUI : ${GUI_PKGS}"
-    cp -f "${QEMU_BIN}" "${ROOTFS_OUT}/usr/bin/" || true
-    mkdir -p "${ROOTFS_OUT}/proc" "${ROOTFS_OUT}/sys" "${ROOTFS_OUT}/dev"
-    mount -o bind /proc  "${ROOTFS_OUT}/proc"  2>/dev/null || \
-        sudo -n mount -o bind /proc "${ROOTFS_OUT}/proc" || true
-    mount -o bind /sys   "${ROOTFS_OUT}/sys"   2>/dev/null || \
-        sudo -n mount -o bind /sys "${ROOTFS_OUT}/sys" || true
-    mount -o bind /dev   "${ROOTFS_OUT}/dev"   2>/dev/null || \
-        sudo -n mount -o bind /dev "${ROOTFS_OUT}/dev" || true
-
-    RUN_CHROOT="chroot"
-    if ! chroot "${ROOTFS_OUT}" /bin/true >/dev/null 2>&1; then
-        RUN_CHROOT="sudo -n chroot"
-    fi
-    if ${RUN_CHROOT} "${ROOTFS_OUT}" /bin/sh -c \
-        "apk add --no-cache --no-scripts ${GUI_PKGS}"; then
-        echo "[rootfs] [OK] paquets GUI installes"
-    else
-        echo "::warning::build_rootfs : apk GUI a echoue (rootfs shell-only)"
-    fi
-    rm -f "${ROOTFS_OUT}/usr/bin/$(basename "${QEMU_BIN}")" || true
-    umount "${ROOTFS_OUT}/dev" "${ROOTFS_OUT}/sys" "${ROOTFS_OUT}/proc" 2>/dev/null || \
-        sudo -n umount "${ROOTFS_OUT}/dev" "${ROOTFS_OUT}/sys" "${ROOTFS_OUT}/proc" 2>/dev/null || true
+# version courante d'apk-tools-static depuis l'index du depot
+APKURL=""
+IDXURL="${ALPINE_MIRROR}/latest-stable/main/x86_64/"
+if command -v curl >/dev/null 2>&1; then
+    APKFN="$(curl -fsSL --retry 3 "${IDXURL}" 2>/dev/null \
+        | grep -oE 'apk-tools-static-[0-9.]+-r[0-9]+\.apk' | head -n1 || true)"
 else
-    echo "[rootfs] [i] qemu-user absent : paquets GUI non installes (tests locaux)"
+    APKFN="$(wget -qO- "${IDXURL}" 2>/dev/null \
+        | grep -oE 'apk-tools-static-[0-9.]+-r[0-9]+\.apk' | head -n1 || true)"
+fi
+if [ -n "${APKFN}" ]; then
+    APKURL="${ALPINE_MIRROR}/latest-stable/main/x86_64/${APKFN}"
+    echo "[rootfs] apk-tools : ${APKFN}"
 fi
 
-# verification python si present
-if [ -x "${ROOTFS_OUT}/usr/bin/python3" ]; then
-    echo "[rootfs] [OK] python3 present"
+if [ -n "${APKURL}" ]; then
+    echo "[rootfs] telechargement de apk.static..."
+    if dl "${APKURL}" "${OUT_DIR}/apk-tools-static.apk"; then
+        mkdir -p "${OUT_DIR}/apk-tools"
+        tar -xzf "${OUT_DIR}/apk-tools-static.apk" -C "${OUT_DIR}/apk-tools" 2>/dev/null || true
+        APK_BIN="${OUT_DIR}/apk-tools/sbin/apk.static"
+        if [ -x "${APK_BIN}" ]; then
+            echo "[rootfs] installation des paquets GUI : ${GUI_PKGS}"
+            if "${APK_BIN}" --root "${ROOTFS_OUT}" --arch aarch64 \
+                --repository "${ALPINE_MIRROR}/latest-stable/main" \
+                --repository "${ALPINE_MIRROR}/latest-stable/community" \
+                --no-scripts --update-cache --cache-dir "${OUT_DIR}/apk-cache" \
+                add ${GUI_PKGS} >"${APK_LOG}" 2>&1; then
+                APK_DONE="yes"
+                echo "[rootfs] [OK] paquets GUI installes"
+            else
+                echo "::error::build_rootfs : apk GUI a echoue (voir apk.log)"
+                tail -n 30 "${APK_LOG}" || true
+            fi
+        else
+            echo "::warning::apk.static introuvable dans l'archive apk-tools"
+        fi
+    else
+        echo "::warning::telechargement apk-tools-static impossible"
+    fi
+else
+    echo "[rootfs] [i] index apk-tools introuvable (reseau ?) : paquets GUI sautes"
 fi
+
+if [ "${APK_DONE}" != "yes" ]; then
+    echo "::error::build_rootfs : sans les paquets GUI, Luminara OS ne bootera pas en graphique - arret"
+    exit 1
+fi
+
+# verification python
+if [ ! -x "${ROOTFS_OUT}/usr/bin/python3" ]; then
+    echo "::error::build_rootfs : python3 absent du rootfs"
+    exit 1
+fi
+echo "[rootfs] [OK] python3 present"
 
 # ------------------------------------------------------------
 # 6. verifications de base
@@ -192,11 +216,17 @@ if command -v mkfs.ext4 >/dev/null 2>&1 || command -v mke2fs >/dev/null 2>&1; th
     rm -f "${ROOTFS_IMG}"
     MKFS="mkfs.ext4"
     command -v mkfs.ext4 >/dev/null 2>&1 || MKFS="mke2fs"
-    "${MKFS}" -t ext4 -d "${ROOTFS_OUT}" -F -L luminara \
-        -I 256 -b 4096 "${ROOTFS_IMG}" "${ROOTFS_SIZE}" >/dev/null
+    MKFS_LOG="${OUT_DIR}/mkfs.log"
+    if ! "${MKFS}" -t ext4 -d "${ROOTFS_OUT}" -F -L luminara \
+        -I 256 -b 4096 "${ROOTFS_IMG}" "${ROOTFS_SIZE}" >"${MKFS_LOG}" 2>&1; then
+        echo "::error::build_rootfs : mkfs.ext4 a echoue :"
+        tail -n 15 "${MKFS_LOG}" | tr -d '\r' | cut -c1-240 | sed 's/^/::error:: /'
+        exit 1
+    fi
     echo "[rootfs] [OK] image : $(du -h "${ROOTFS_IMG}" | cut -f1)"
 else
-    echo "[rootfs] [!] mkfs.ext4 absent : pas d'image (le zip ne contiendra pas le systeme)"
+    echo "::error::build_rootfs : mkfs.ext4 absent - impossible de produire rootfs.ext4"
+    exit 1
 fi
 
 echo "[rootfs] OK : rootfs $(du -sh "${ROOTFS_OUT}" | cut -f1) + initramfs $(du -sh "${INITRAMFS_OUT}" | cut -f1)"
